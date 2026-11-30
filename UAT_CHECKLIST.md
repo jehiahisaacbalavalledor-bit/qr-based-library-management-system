@@ -1,4 +1,5 @@
-# CvSU Imus Library Management System — Client UAT & Defense Walkthrough Checklist
+# Development of a Web-Based Library Management System with QR Code Technology for Cavite State University–Imus Campus
+### Client UAT & Defense Walkthrough Checklist
 
 Use this quick 10-minute walkthrough to demonstrate and sign off every core module with the client or capstone panel.
 
