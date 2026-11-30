@@ -1,0 +1,91 @@
+<?php
+/**
+ * Non-Destructive Runtime Schema Migrator
+ * Safely upgrades existing XAMPP MySQL databases without losing records.
+ */
+class SchemaMigrator
+{
+    private static bool $phase3Checked = false;
+    private static bool $phase5Checked = false;
+
+    public static function ensurePhase5(PDO $pdo): void
+    {
+        if (self::$phase5Checked) {
+            return;
+        }
+        self::$phase5Checked = true;
+
+        try {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `notifications` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `student_id` INT NOT NULL,
+                  `category` ENUM('borrow_confirmation', 'return_confirmation', 'renewal', 'due_reminder', 'overdue_alert', 'announcement', 'general') NOT NULL DEFAULT 'general',
+                  `title` VARCHAR(180) NOT NULL,
+                  `message` TEXT NOT NULL,
+                  `related_ref` VARCHAR(60) DEFAULT NULL,
+                  `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+                  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  CONSTRAINT `fk_notif_student` FOREIGN KEY (`student_id`) REFERENCES `students`(`id`) ON DELETE CASCADE
+                ) ENGINE=InnoDB
+            ");
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `library_announcements` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `title` VARCHAR(180) NOT NULL,
+                  `body` TEXT NOT NULL,
+                  `priority` ENUM('info', 'reminder', 'urgent') NOT NULL DEFAULT 'info',
+                  `posted_by` VARCHAR(120) DEFAULT 'Library Staff',
+                  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB
+            ");
+        } catch (Throwable $e) {
+            // Non-fatal fallback
+        }
+    }
+
+    public static function ensurePhase3(PDO $pdo): void
+    {
+        if (self::$phase3Checked) {
+            return;
+        }
+        self::$phase3Checked = true;
+
+        try {
+            // 1. Check books columns
+            $bookCols = [];
+            $stmt = $pdo->query("SHOW COLUMNS FROM books");
+            foreach ($stmt->fetchAll() as $col) {
+                $bookCols[$col['Field']] = $col;
+            }
+
+            if (!isset($bookCols['shelf_location'])) {
+                $pdo->exec("ALTER TABLE books ADD COLUMN shelf_location VARCHAR(100) DEFAULT NULL AFTER call_number");
+            }
+            if (!isset($bookCols['archived_at'])) {
+                $pdo->exec("ALTER TABLE books ADD COLUMN archived_at DATETIME DEFAULT NULL AFTER status");
+            }
+            if (isset($bookCols['status']) && stripos((string) $bookCols['status']['Type'], "'archived'") === false) {
+                $pdo->exec("ALTER TABLE books MODIFY COLUMN status ENUM('available', 'borrowed', 'reserved', 'maintenance', 'lost', 'archived') NOT NULL DEFAULT 'available'");
+            }
+
+            // 2. Check students columns
+            $stuCols = [];
+            $stmtStu = $pdo->query("SHOW COLUMNS FROM students");
+            foreach ($stmtStu->fetchAll() as $col) {
+                $stuCols[$col['Field']] = $col;
+            }
+
+            if (!isset($stuCols['archived_at'])) {
+                $pdo->exec("ALTER TABLE students ADD COLUMN archived_at DATETIME DEFAULT NULL AFTER account_status");
+            }
+            if (isset($stuCols['account_status']) && stripos((string) $stuCols['account_status']['Type'], "'archived'") === false) {
+                $pdo->exec("ALTER TABLE students MODIFY COLUMN account_status ENUM('active', 'suspended', 'graduated', 'archived') NOT NULL DEFAULT 'active'");
+            }
+        } catch (Throwable $e) {
+            // Non-fatal if DB user lacks ALTER privileges; schema.sql / migrate_phase3.sql covers manual migration.
+        }
+    }
+}
+?>

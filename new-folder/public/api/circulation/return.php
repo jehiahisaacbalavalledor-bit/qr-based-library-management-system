@@ -8,6 +8,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/FineEngine.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/NotificationHelper.php';
 
 AuthGuard::requireAdmin();
 
@@ -143,6 +144,18 @@ try {
     ]);
 
     $pdo->commit();
+
+    $fineNote = $fineCalc['fine_amount'] > 0
+        ? " Assessed fine: ₱" . number_format($fineCalc['fine_amount'], 2) . "."
+        : " No overdue fine.";
+    NotificationHelper::notifyStudent(
+        $pdo,
+        (int) $tx['student_id'],
+        'return_confirmation',
+        "Book Returned: {$tx['title']}",
+        "Your return of \"{$tx['title']}\" (Ref: {$tx['transaction_code']}) was recorded on {$returnDateStr} in " . strtoupper($bookCondition) . " condition.{$fineNote}",
+        $tx['transaction_code']
+    );
 
     echo json_encode([
         'status'  => 'success',

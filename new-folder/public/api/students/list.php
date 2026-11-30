@@ -6,8 +6,10 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensurePhase3($pdo);
 
 try {
     $stmt = $pdo->query("
@@ -21,6 +23,7 @@ try {
             s.year_level,
             s.campus,
             s.account_status,
+            s.archived_at,
             s.created_at,
             (
                 SELECT COUNT(*)

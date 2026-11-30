@@ -351,6 +351,10 @@ body.dark-theme .btn-logout-pill {
   vertical-align: middle;
 }
 
+.book-table tbody tr {
+  cursor: pointer;
+}
+
 .book-table tr:hover {
   background-color: var(--cvsu-green-bg);
 }
@@ -358,6 +362,15 @@ body.dark-theme .btn-logout-pill {
 .book-table tr.selected {
   background-color: var(--cvsu-green-bg);
   border-left: 3px solid var(--cvsu-green-light);
+}
+
+@keyframes stickerFlash {
+  0% { box-shadow: 0 0 0 4px rgba(0, 135, 90, 0.35); transform: scale(0.99); }
+  100% { box-shadow: var(--card-shadow); transform: scale(1); }
+}
+
+.sticker-card.qr-updated {
+  animation: stickerFlash 0.35s ease;
 }
 
 .book-badge-code {

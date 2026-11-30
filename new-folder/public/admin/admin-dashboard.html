@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin &amp; Librarian Console | Cavite State University - Imus Campus</title>
-  <link rel="stylesheet" href="css/admin-dashboard.css?v=3">
+  <link rel="stylesheet" href="css/admin-dashboard.css?v=5">
   <link rel="icon" type="image/svg+xml" href="../assets/images/logo.svg">
 </head>
 <body>
@@ -50,11 +50,27 @@
           </button>
         </li>
         <li>
+          <button type="button" class="admin-nav-btn" data-admin-view="logs">
+            <span class="admin-nav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </span>
+            <span class="admin-nav-label">Transaction Logs</span>
+          </button>
+        </li>
+        <li>
           <button type="button" class="admin-nav-btn" data-admin-view="books">
             <span class="admin-nav-icon">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
             </span>
             <span class="admin-nav-label">Book Catalog</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="admin-nav-btn" data-admin-view="inventory">
+            <span class="admin-nav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            </span>
+            <span class="admin-nav-label">Inventory Monitor</span>
           </button>
         </li>
         <li>
@@ -74,11 +90,27 @@
           </button>
         </li>
         <li>
+          <button type="button" class="admin-nav-btn" data-admin-view="notifications">
+            <span class="admin-nav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </span>
+            <span class="admin-nav-label">Notifications</span>
+          </button>
+        </li>
+        <li>
           <button type="button" class="admin-nav-btn" data-admin-view="reports">
             <span class="admin-nav-icon">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
             </span>
             <span class="admin-nav-label">Reports &amp; CSV</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="admin-nav-btn" data-admin-view="tutorials">
+            <span class="admin-nav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            </span>
+            <span class="admin-nav-label">Video Tutorials</span>
           </button>
         </li>
         <li>
@@ -102,7 +134,7 @@
             <span class="admin-nav-icon">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
             </span>
-            <span class="admin-nav-label">Change Password</span>
+            <span class="admin-nav-label">My Account</span>
           </button>
         </li>
 
@@ -319,7 +351,7 @@
             </div>
             <div class="header-actions">
               <span class="alert-pill" id="adminLoanAlertBadge">0 Overdue &middot; 0 Due Soon</span>
-              <select id="loanMonitorFilter" class="form-control toolbar-select">
+              <select id="loanMonitorFilter" class="form-control toolbar-select" aria-label="Filter active loans">
                 <option value="all">All Active Loans</option>
                 <option value="overdue">Overdue Only</option>
                 <option value="due_soon">Due Today &amp; Tomorrow</option>
@@ -418,17 +450,20 @@
               <div class="card-subtitle">Search, filter, update, or add titles to the library collection.</div>
             </div>
             <div class="header-actions">
-              <input type="text" id="adminBookSearchInput" class="form-control toolbar-search" placeholder="Search title, author, code, ISBN...">
-              <select id="adminBookCategoryFilter" class="form-control toolbar-select">
+              <span class="alert-pill" id="adminBookCountBadge" style="background:#f1f5f9;color:#334155;">0 books</span>
+              <input type="search" id="adminBookSearchInput" class="form-control toolbar-search" placeholder="Search title, author, QR code, shelf, accession, ISBN...">
+              <select id="adminBookCategoryFilter" class="form-control toolbar-select" aria-label="Filter books by category">
                 <option value="">All Categories</option>
               </select>
-              <select id="adminBookAvailFilter" class="form-control toolbar-select">
-                <option value="all">All Status</option>
+              <select id="adminBookAvailFilter" class="form-control toolbar-select" aria-label="Filter books by availability">
+                <option value="all">Active Catalog</option>
                 <option value="available">Available Only</option>
                 <option value="unavailable">Out of Stock</option>
                 <option value="room_only">Room Use Only</option>
+                <option value="archived">Archived Books</option>
               </select>
-              <button type="button" class="btn-green" id="openAddBookBtn">+ Add New Book</button>
+              <button type="button" class="btn-tbl-sm" id="clearBookSearchBtn" style="display:none;">Clear</button>
+              <button type="button" class="btn-green" id="openAddBookBtn">+ Register Book</button>
             </div>
           </div>
           <div class="admin-card-body">
@@ -452,6 +487,135 @@
           </div>
         </section>
 
+        <!-- Inventory Monitoring Module -->
+        <section class="admin-card" id="inventoryMonitoringSection">
+          <div class="admin-card-header">
+            <div>
+              <h3>Inventory Monitoring</h3>
+              <div class="card-subtitle">Monitor real-time status of all library materials: available, borrowed, returned, overdue, damaged, and lost.</div>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn-tbl-sm" id="refreshInventoryBtn">Refresh</button>
+              <button type="button" class="btn-tbl-sm" id="exportInventoryCsvBtn">Export CSV</button>
+              <button type="button" class="btn-tbl-sm" onclick="window.print()">Print</button>
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <div class="inv-kpi-grid" id="invKpiGrid">
+              <button type="button" class="inv-kpi-card inv-green" data-inv-filter="available">
+                <span class="inv-kpi-val" id="invCountAvailable">0</span>
+                <span class="inv-kpi-label">Available Copies</span>
+              </button>
+              <button type="button" class="inv-kpi-card inv-blue" data-inv-filter="borrowed">
+                <span class="inv-kpi-val" id="invCountBorrowed">0</span>
+                <span class="inv-kpi-label">Borrowed</span>
+              </button>
+              <button type="button" class="inv-kpi-card inv-teal" data-inv-filter="returned">
+                <span class="inv-kpi-val" id="invCountReturned">0</span>
+                <span class="inv-kpi-label">Returned</span>
+              </button>
+              <button type="button" class="inv-kpi-card inv-orange" data-inv-filter="overdue">
+                <span class="inv-kpi-val" id="invCountOverdue">0</span>
+                <span class="inv-kpi-label">Overdue</span>
+              </button>
+              <button type="button" class="inv-kpi-card inv-amber" data-inv-filter="damaged">
+                <span class="inv-kpi-val" id="invCountDamaged">0</span>
+                <span class="inv-kpi-label">Damaged</span>
+              </button>
+              <button type="button" class="inv-kpi-card inv-red" data-inv-filter="lost">
+                <span class="inv-kpi-val" id="invCountLost">0</span>
+                <span class="inv-kpi-label">Lost</span>
+              </button>
+            </div>
+
+            <div class="logs-filter-bar">
+              <input type="search" id="invSearchInput" class="form-control toolbar-search" placeholder="Search title, QR code, shelf, borrower, or barcode...">
+              <select id="invStatusFilter" class="form-control toolbar-select" aria-label="Filter inventory by status">
+                <option value="all">All Materials (Catalog Matrix)</option>
+                <option value="available">Available Copies</option>
+                <option value="borrowed">Currently Borrowed</option>
+                <option value="returned">Returned History</option>
+                <option value="overdue">Overdue Books</option>
+                <option value="damaged">Damaged Materials</option>
+                <option value="lost">Lost Materials</option>
+              </select>
+              <span class="alert-pill" id="invResultBadge" style="background:#f1f5f9;color:#334155;">0 items</span>
+            </div>
+
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead id="adminInventoryThead">
+                  <tr>
+                    <th>Book &amp; QR Code</th>
+                    <th>Shelf / Call #</th>
+                    <th>Total</th>
+                    <th>Available</th>
+                    <th>Borrowed</th>
+                    <th>Overdue</th>
+                    <th>Damaged / Lost</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="adminInventoryTbody">
+                  <tr><td colspan="8" class="empty-cell">Loading inventory monitoring data...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dedicated Transaction Logs Section -->
+        <section class="admin-card" id="transactionLogsSection">
+          <div class="admin-card-header">
+            <div>
+              <h3>Transaction Logs</h3>
+              <div class="card-subtitle">Complete searchable ledger of all borrowing, return, renewal, overdue, damaged, and lost transactions.</div>
+            </div>
+            <div class="header-actions">
+              <span class="alert-pill" id="txnLogsCountBadge" style="background:#f1f5f9;color:#334155;">0 records</span>
+              <button type="button" class="btn-tbl-sm" id="exportTxnLogsCsvBtn">Export CSV</button>
+              <button type="button" class="btn-tbl-sm" id="printTxnLogsBtn">Print Log</button>
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <div class="logs-filter-bar">
+              <input type="search" id="txnLogSearchInput" class="form-control toolbar-search" placeholder="Search txn ref, student, book, staff, or notes...">
+              <select id="txnLogStatusFilter" class="form-control toolbar-select" aria-label="Filter transactions by status">
+                <option value="all">All Statuses</option>
+                <option value="borrowed">Borrowed (Active)</option>
+                <option value="overdue">Overdue</option>
+                <option value="returned">Returned</option>
+                <option value="damaged">Damaged</option>
+                <option value="lost">Lost</option>
+              </select>
+              <input type="date" id="txnLogFromDate" class="form-control" style="width:auto;" title="Borrow date from" aria-label="Borrow date from">
+              <input type="date" id="txnLogToDate" class="form-control" style="width:auto;" title="Borrow date to" aria-label="Borrow date to">
+              <button type="button" class="btn-green" id="filterTxnLogsBtn">Filter</button>
+              <button type="button" class="btn-tbl-sm" id="resetTxnLogsBtn">Reset</button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Txn Ref &amp; Type</th>
+                    <th>Student</th>
+                    <th>Book &amp; Code</th>
+                    <th>Borrow / Due Date</th>
+                    <th>Return Date</th>
+                    <th>Status &amp; Condition</th>
+                    <th>Fine</th>
+                    <th>Processed By</th>
+                  </tr>
+                </thead>
+                <tbody id="adminTxnLogsTbody">
+                  <tr><td colspan="8" class="empty-cell">Loading transaction logs...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <!-- Student Borrowers -->
         <section class="admin-card" id="studentsManagementSection">
           <div class="admin-card-header">
@@ -461,7 +625,15 @@
             </div>
             <div class="header-actions">
               <input type="text" id="studentSearchInput" class="form-control toolbar-search" placeholder="Search student no., name, or course...">
-              <button type="button" class="btn-green" id="batchPrintStudentQrBtn">Print Student QR Passes</button>
+              <select id="studentStatusFilter" class="form-control toolbar-select" aria-label="Filter students by status">
+                <option value="active_all">Active &amp; Non-Archived</option>
+                <option value="active">Active Only</option>
+                <option value="suspended">Suspended</option>
+                <option value="graduated">Graduated</option>
+                <option value="archived">Archived Students</option>
+              </select>
+              <button type="button" class="btn-tbl-sm" id="batchPrintStudentQrBtn">Print Student QR Passes</button>
+              <button type="button" class="btn-green" id="openRegisterStudentBtn">+ Register Student</button>
             </div>
           </div>
           <div class="admin-card-body">
@@ -539,9 +711,12 @@
                     <option value="daily_borrowing">Daily Borrowing Report</option>
                     <option value="daily_return">Daily Return Report</option>
                     <option value="monthly_transactions">Monthly Transaction Report</option>
+                    <option value="date_range_transactions">Date-Range Borrowing &amp; Return Summary</option>
                     <option value="overdue_books">Overdue Books &amp; Fines Report</option>
                     <option value="book_inventory">Book Inventory Report</option>
+                    <option value="damaged_lost_inventory">Damaged &amp; Lost Materials Report</option>
                     <option value="student_borrowing">Student Borrowing Summary Report</option>
+                    <option value="borrower_history">Individual Borrower History Report</option>
                   </select>
                 </div>
                 <div id="reportDateGroup">
@@ -551,6 +726,18 @@
                 <div id="reportMonthGroup" class="hidden-field">
                   <label for="reportMonthInput" class="form-label">Month</label>
                   <input type="month" id="reportMonthInput" class="form-control">
+                </div>
+                <div id="reportFromGroup" class="hidden-field">
+                  <label for="reportFromInput" class="form-label">From Date</label>
+                  <input type="date" id="reportFromInput" class="form-control">
+                </div>
+                <div id="reportToGroup" class="hidden-field">
+                  <label for="reportToInput" class="form-label">To Date</label>
+                  <input type="date" id="reportToInput" class="form-control">
+                </div>
+                <div id="reportStudentGroup" class="hidden-field">
+                  <label for="reportStudentInput" class="form-label">Borrower (Student No. or Name)</label>
+                  <input type="text" id="reportStudentInput" class="form-control" placeholder="e.g. 202410001 or Juan">
                 </div>
                 <button type="button" class="btn-green" id="generateReportBtn">Generate Report</button>
                 <button type="button" class="btn-tbl-sm" id="exportReportCsvBtn">Export CSV</button>
@@ -624,9 +811,9 @@
             <div class="system-holidays-block">
               <h4 class="system-box-title">Fine-Exempt School &amp; Library Holidays</h4>
               <form id="addHolidayForm" class="holiday-form">
-                <input type="date" id="holidayDateInput" class="form-control holiday-date" required>
-                <input type="text" id="holidayDescInput" class="form-control holiday-desc" required placeholder="Holiday description (e.g. Foundation Day)">
-                <select id="holidayTypeSelect" class="form-control holiday-type">
+                <input type="date" id="holidayDateInput" class="form-control holiday-date" aria-label="Holiday date" required>
+                <input type="text" id="holidayDescInput" class="form-control holiday-desc" aria-label="Holiday description" required placeholder="Holiday description (e.g. Foundation Day)">
+                <select id="holidayTypeSelect" class="form-control" aria-label="Holiday type" type="holiday-type">
                   <option value="school_holiday">School Holiday</option>
                   <option value="regular">Regular Holiday</option>
                   <option value="special_non_working">Special Non-Working</option>
@@ -654,7 +841,7 @@
               <div class="audit-header">
                 <h4 class="system-box-title">Activity Audit Log</h4>
                 <div class="header-actions">
-                  <select id="auditFilterSelect" class="form-control toolbar-select">
+                  <select id="auditFilterSelect" class="form-control toolbar-select" aria-label="Filter audit log actions" title="Filter audit log actions">
                     <option value="">All Actions</option>
                     <option value="BORROW_QR">BORROW_QR</option>
                     <option value="RETURN_QR">RETURN_QR</option>
@@ -663,6 +850,16 @@
                     <option value="REPLACEMENT_COMPLETE">REPLACEMENT_COMPLETE</option>
                     <option value="BOOK_RESERVE">BOOK_RESERVE</option>
                     <option value="RESERVATION_UPDATE">RESERVATION_UPDATE</option>
+                    <option value="BOOK_REGISTER">BOOK_REGISTER</option>
+                    <option value="BOOK_ARCHIVE">BOOK_ARCHIVE</option>
+                    <option value="BOOK_RESTORE">BOOK_RESTORE</option>
+                    <option value="INVENTORY_UPDATE">INVENTORY_UPDATE</option>
+                    <option value="STUDENT_REGISTER">STUDENT_REGISTER</option>
+                    <option value="STUDENT_ARCHIVE">STUDENT_ARCHIVE</option>
+                    <option value="STUDENT_RESTORE">STUDENT_RESTORE</option>
+                    <option value="PROFILE_UPDATE">PROFILE_UPDATE</option>
+                    <option value="ANNOUNCEMENT_POST">ANNOUNCEMENT_POST</option>
+                    <option value="DUE_ALERTS_SENT">DUE_ALERTS_SENT</option>
                     <option value="STAFF_UPDATE">STAFF_UPDATE</option>
                     <option value="PASSWORD_CHANGE">PASSWORD_CHANGE</option>
                     <option value="PASSWORD_RESET">PASSWORD_RESET</option>
@@ -723,16 +920,167 @@
           </div>
         </section>
 
-        <!-- Account Security & Change Password -->
-        <section class="admin-card security-card-limit" id="adminSecuritySection">
+        <!-- Notifications & Library Announcements Module -->
+        <section class="admin-card" id="notificationsAdminSection">
           <div class="admin-card-header">
             <div>
-              <h3>Change My Password</h3>
-              <div class="card-subtitle">Keep your librarian account secure by updating your password regularly.</div>
+              <h3>Notifications &amp; Library Announcements</h3>
+              <div class="card-subtitle">Send due/overdue reminders to borrowers and broadcast announcements to all students.</div>
+            </div>
+            <div class="header-actions">
+              <span class="alert-pill" id="notifAlertSummaryPill" style="background:#fef3c7;color:#92400e;">0 Overdue · 0 Due Soon</span>
+              <button type="button" class="btn-green" id="sendDueAlertsBtn">Send Due &amp; Overdue Alerts</button>
+              <button type="button" class="btn-tbl-sm" id="refreshNotifsAdminBtn">Refresh</button>
             </div>
           </div>
           <div class="admin-card-body">
+            <div class="admin-notif-grid">
+              <div class="admin-notif-panel">
+                <h4 class="system-box-title">Post Library Announcement</h4>
+                <form id="postAnnouncementForm" class="password-stack">
+                  <div>
+                    <label for="annTitleInput" class="field-label">Announcement Title</label>
+                    <input type="text" id="annTitleInput" class="form-ctrl-sm" required placeholder="e.g. Library Extended Hours for Finals Week">
+                  </div>
+                  <div>
+                    <label for="annPrioritySelect" class="field-label">Priority Level</label>
+                    <select id="annPrioritySelect" class="form-ctrl-sm">
+                      <option value="info">Info (General Notice)</option>
+                      <option value="reminder">Reminder (Important)</option>
+                      <option value="urgent">Urgent (Action Required)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="annBodyInput" class="field-label">Message</label>
+                    <textarea id="annBodyInput" class="form-control" rows="3" required placeholder="Write your library announcement here..."></textarea>
+                  </div>
+                  <label class="room-use-check">
+                    <input type="checkbox" id="annBroadcastCheck" checked> Also deliver directly to every active student's notification inbox
+                  </label>
+                  <div>
+                    <button type="submit" class="btn-green" id="postAnnouncementBtn">Post Announcement</button>
+                  </div>
+                </form>
+              </div>
+
+              <div class="admin-notif-panel">
+                <h4 class="system-box-title">Active Library Announcements</h4>
+                <div id="adminAnnouncementsList" class="admin-ann-list">
+                  <div class="empty-cell">Loading announcements...</div>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:20px;">
+              <h4 class="system-box-title">Recent Sent Student Notifications (Confirmations &amp; Reminders)</h4>
+              <div class="table-responsive table-scroll-box">
+                <table class="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th>Student</th>
+                      <th>Title &amp; Message</th>
+                      <th>Status</th>
+                      <th>Sent At</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminSentNotificationsTbody">
+                    <tr><td colspan="5" class="empty-cell">Loading notifications...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Help & YouTube Video Tutorials Module -->
+        <section class="admin-card" id="adminTutorialsSection">
+          <div class="admin-card-header">
+            <div>
+              <h3>Admin Help &amp; YouTube Video Tutorials</h3>
+              <div class="card-subtitle">Step-by-step video guides for librarians. Replace the placeholder iframes in <code>admin-dashboard.html</code> with your YouTube Video IDs.</div>
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <div class="admin-tutorial-grid">
+              <div class="admin-tutorial-card">
+                <div class="admin-tutorial-embed">
+                  <!-- Replace with <iframe src="https://www.youtube-nocookie.com/embed/YOUR_VIDEO_ID_1" allowfullscreen></iframe> -->
+                  <div class="admin-tutorial-placeholder">
+                    <span class="admin-play-badge">&#9658;</span>
+                    <strong>1. Book Registration &amp; QR Printing</strong>
+                    <small>YouTube Tutorial Placeholder (16:9)</small>
+                  </div>
+                </div>
+                <h4>Registering Books &amp; Printing Random QR Stickers</h4>
+                <p>Walkthrough on registering new titles, auto-generating random Book QR codes, setting shelf locations, and batch-printing labels.</p>
+              </div>
+
+              <div class="admin-tutorial-card">
+                <div class="admin-tutorial-embed">
+                  <!-- Replace with <iframe src="https://www.youtube-nocookie.com/embed/YOUR_VIDEO_ID_2" allowfullscreen></iframe> -->
+                  <div class="admin-tutorial-placeholder">
+                    <span class="admin-play-badge">&#9658;</span>
+                    <strong>2. Dual-QR Checkout &amp; Return</strong>
+                    <small>YouTube Tutorial Placeholder (16:9)</small>
+                  </div>
+                </div>
+                <h4>Combined Student + Book QR Checkout &amp; Returns</h4>
+                <p>How to scan a Student QR Pass and Book QR Label together at the counter, process renewals, and handle overdue fines.</p>
+              </div>
+
+              <div class="admin-tutorial-card">
+                <div class="admin-tutorial-embed">
+                  <!-- Replace with <iframe src="https://www.youtube-nocookie.com/embed/YOUR_VIDEO_ID_3" allowfullscreen></iframe> -->
+                  <div class="admin-tutorial-placeholder">
+                    <span class="admin-play-badge">&#9658;</span>
+                    <strong>3. Inventory, Alerts &amp; Reports</strong>
+                    <small>YouTube Tutorial Placeholder (16:9)</small>
+                  </div>
+                </div>
+                <h4>Inventory Monitoring, Notifications &amp; Reports</h4>
+                <p>How to track damaged/lost books, send due reminders, archive records safely, and export printable library reports.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Account Profile & Security -->
+        <section class="admin-card security-card-limit" id="adminSecuritySection">
+          <div class="admin-card-header">
+            <div>
+              <h3>My Account Profile &amp; Security</h3>
+              <div class="card-subtitle">Update your librarian profile details or change your login password.</div>
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <form id="adminProfileForm" class="password-stack" style="margin-bottom:24px;padding-bottom:20px;border-bottom:1px solid #e2e8f0;">
+              <h4 style="margin:0 0 4px 0;font-size:14.5px;color:#0f172a;">Profile Information</h4>
+              <div class="modal-grid-2">
+                <div>
+                  <label for="adminProfEmpId" class="field-label">Employee ID</label>
+                  <input type="text" id="adminProfEmpId" class="form-ctrl-sm" disabled>
+                </div>
+                <div>
+                  <label for="adminProfRole" class="field-label">Assigned Role</label>
+                  <input type="text" id="adminProfRole" class="form-ctrl-sm" disabled>
+                </div>
+              </div>
+              <div>
+                <label for="adminProfFullName" class="field-label">Full Name</label>
+                <input type="text" id="adminProfFullName" class="form-ctrl-sm" required placeholder="e.g. Prof. Maria C. Santos">
+              </div>
+              <div>
+                <label for="adminProfEmail" class="field-label">Institutional Email</label>
+                <input type="email" id="adminProfEmail" class="form-ctrl-sm" required placeholder="e.g. admin@cvsu.edu.ph">
+              </div>
+              <div>
+                <button type="submit" class="btn-green" id="adminSaveProfileBtn">Update Profile</button>
+              </div>
+            </form>
+
             <form id="adminChangePasswordForm" class="password-stack">
+              <h4 style="margin:0 0 4px 0;font-size:14.5px;color:#0f172a;">Change Password</h4>
               <div>
                 <label for="adminCurPassword" class="field-label">Current Password</label>
                 <input type="password" id="adminCurPassword" class="form-ctrl-sm" required placeholder="Enter your current password">
@@ -756,23 +1104,26 @@
     </div>
   </div>
 
-  <!-- Modal: Add Book -->
+  <!-- Modal: Register New Book -->
   <div class="modal-overlay" id="addBookModal">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h4 class="modal-title">Add New Book</h4>
+        <h4 class="modal-title">Register New Book</h4>
         <button type="button" class="modal-close-btn" id="closeAddBookBtn">&times;</button>
       </div>
       <form id="addBookForm">
         <div class="modal-body">
           <div class="modal-grid-2">
             <div class="form-group">
-              <label for="newBookCode" class="form-label">Book Code (Barcode)</label>
-              <input type="text" id="newBookCode" class="form-control" required placeholder="e.g. BK-9050">
+              <label for="newBookCode" class="form-label">Book QR Code (Randomly Generated)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="newBookCode" class="form-control" placeholder="Auto-generated by system" style="font-family:monospace;font-weight:700;">
+                <button type="button" class="btn-tbl-sm" id="regenBookCodeBtn" title="Generate a new random Book QR Code">New</button>
+              </div>
             </div>
             <div class="form-group">
-              <label for="newBookAccession" class="form-label">Accession Number</label>
-              <input type="text" id="newBookAccession" class="form-control" placeholder="e.g. ACC-2026-00901">
+              <label for="newBookAccession" class="form-label">Accession Number (Auto if blank)</label>
+              <input type="text" id="newBookAccession" class="form-control" placeholder="e.g. ACC-2026-48291">
             </div>
           </div>
           <div class="modal-grid-2">
@@ -822,6 +1173,10 @@
               <label for="newBookCopies" class="form-label">Copies</label>
               <input type="number" id="newBookCopies" class="form-control" min="1" max="50" value="5" required>
             </div>
+          </div>
+          <div class="form-group">
+            <label for="newBookShelfLocation" class="form-label">Shelf Location</label>
+            <input type="text" id="newBookShelfLocation" class="form-control" placeholder="e.g. Shelf A-1 (CS &amp; IT), 2nd Floor">
           </div>
           <label class="room-use-check">
             <input type="checkbox" id="newBookRoomUse"> Special / Thesis Collection (Room Use Only)
@@ -901,6 +1256,10 @@
               <input type="number" id="editBookCopies" class="form-control" min="1" max="100" required>
             </div>
           </div>
+          <div class="form-group">
+            <label for="editBookShelfLocation" class="form-label">Shelf Location</label>
+            <input type="text" id="editBookShelfLocation" class="form-control" placeholder="e.g. Shelf A-1 (CS &amp; IT), 2nd Floor">
+          </div>
           <label class="room-use-check">
             <input type="checkbox" id="editBookRoomUse"> Special / Thesis Collection (Room Use Only)
           </label>
@@ -966,6 +1325,7 @@
                 <option value="active">Active</option>
                 <option value="suspended">Suspended</option>
                 <option value="graduated">Graduated</option>
+                <option value="archived">Archived</option>
               </select>
             </div>
           </div>
@@ -1002,6 +1362,67 @@
         <div class="modal-footer">
           <button type="button" class="btn-tbl-sm" id="cancelEditStudentBtn">Cancel</button>
           <button type="submit" class="btn-green">Save Student</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Register New Student (Librarian) -->
+  <div class="modal-overlay" id="registerStudentModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h4 class="modal-title">Register New Library User (Student)</h4>
+        <button type="button" class="modal-close-btn" id="closeRegisterStudentBtn">&times;</button>
+      </div>
+      <form id="registerStudentForm">
+        <div class="modal-body">
+          <div class="modal-grid-2">
+            <div class="form-group">
+              <label for="regStudentNumber" class="form-label">Student Number</label>
+              <input type="text" id="regStudentNumber" class="form-control" required placeholder="e.g. 202610042">
+            </div>
+            <div class="form-group">
+              <label for="regStudentDob" class="form-label">Date of Birth</label>
+              <input type="date" id="regStudentDob" class="form-control" required value="2005-01-15">
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="regStudentName" class="form-label">Full Name</label>
+            <input type="text" id="regStudentName" class="form-control" required placeholder="e.g. Ana Maria L. Reyes">
+          </div>
+          <div class="modal-grid-2">
+            <div class="form-group">
+              <label for="regStudentEmail" class="form-label">Institutional Email</label>
+              <input type="email" id="regStudentEmail" class="form-control" required placeholder="ana.reyes@cvsu.edu.ph">
+            </div>
+            <div class="form-group">
+              <label for="regStudentMobile" class="form-label">Mobile Number</label>
+              <input type="text" id="regStudentMobile" class="form-control" required placeholder="09171234567">
+            </div>
+          </div>
+          <div class="modal-grid-wide">
+            <div class="form-group">
+              <label for="regStudentCourse" class="form-label">Course / Program</label>
+              <input type="text" id="regStudentCourse" class="form-control" required placeholder="BS Information Technology">
+            </div>
+            <div class="form-group">
+              <label for="regStudentYear" class="form-label">Year Level</label>
+              <select id="regStudentYear" class="form-control">
+                <option value="1st Year">1st Year</option>
+                <option value="2nd Year">2nd Year</option>
+                <option value="3rd Year">3rd Year</option>
+                <option value="4th Year">4th Year</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="regStudentPassword" class="form-label">Initial Password (min 8 chars)</label>
+            <input type="password" id="regStudentPassword" class="form-control" minlength="8" required value="Password123!">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-tbl-sm" id="cancelRegisterStudentBtn">Cancel</button>
+          <button type="submit" class="btn-green" id="submitRegisterStudentBtn">Register Student</button>
         </div>
       </form>
     </div>
@@ -1136,9 +1557,45 @@
     </div>
   </div>
 
+  <!-- Modal: Book QR Code Preview & Print -->
+  <div class="modal-overlay" id="bookQrPreviewModal">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h4 class="modal-title">Book QR Code Label</h4>
+        <button type="button" class="modal-close-btn" id="closeBookQrModalBtn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="adminBookQrCard" style="border:2px solid #00875a;border-radius:10px;padding:16px;text-align:center;background:#ffffff;color:#0f172a;">
+          <div style="border-bottom:1.5px solid #00875a;padding-bottom:6px;margin-bottom:12px;">
+            <div style="font-size:12px;font-weight:800;color:#00875a;text-transform:uppercase;letter-spacing:0.4px;">Cavite State University</div>
+            <div style="font-size:10.5px;color:#64748b;">Imus Campus Library &bull; Book Identification QR</div>
+          </div>
+          <div id="adminBookQrCanvasBox" style="width:184px;height:184px;margin:0 auto 12px;padding:8px;border:1px solid #e2e8f0;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#ffffff;"></div>
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;text-align:left;font-size:12px;line-height:1.5;">
+            <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:#64748b;">BOOK QR ID:</span><strong id="qrModalBookCode" style="font-family:monospace;">-</strong></div>
+            <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:#64748b;">ACCESSION #:</span><span id="qrModalAccession" style="font-family:monospace;font-weight:600;">-</span></div>
+            <div style="display:flex;justify-content:space-between;gap:8px;"><span style="color:#64748b;">CALL NUMBER:</span><strong id="qrModalCallNo" style="font-family:monospace;color:#00875a;">-</strong></div>
+            <div id="qrModalTitle" style="font-weight:700;margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;">-</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:11px;color:#64748b;">
+              <span id="qrModalAuthor">-</span>
+              <span id="qrModalTypeBadge" style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:#dcfce7;color:#166534;">CIRCULATING</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <a href="pages/books/books-qr.html" id="openInQrSheetLink" class="btn-tbl-sm" style="text-decoration:none;">Batch Print Sheet</a>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-tbl-sm" id="closeBookQrFooterBtn">Close</button>
+          <button type="button" class="btn-green" id="printAdminBookQrBtn">Print QR Label</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="../assets/vendor/qrcode/qrcode.min.js"></script>
   <script src="../assets/js/route-guard.js"></script>
-  <script src="../assets/js/circulation-engine.js"></script>
-  <script src="js/admin-dashboard.js?v=6"></script>
+  <script src="../assets/js/circulation-engine.js?v=2"></script>
+  <script src="js/admin-dashboard.js?v=10"></script>
 </body>
 </html>

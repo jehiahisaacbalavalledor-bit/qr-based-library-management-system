@@ -12,6 +12,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/FineEngine.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/NotificationHelper.php';
 
 AuthGuard::requireAdmin();
 
@@ -107,6 +108,12 @@ try {
         exit;
     }
 
+    if (($book['status'] ?? '') === 'archived') {
+        http_response_code(400);
+        echo json_encode(['status' => 'error', 'code' => 'book_archived', 'message' => "Book '{$book['title']}' is archived and unavailable for borrowing."]);
+        exit;
+    }
+
     // 5. Enforce Special Collection (Room Use Only) Rule
     if ((int) $book['is_room_use_only'] === 1) {
         http_response_code(400);
@@ -172,6 +179,15 @@ try {
     ]);
 
     $pdo->commit();
+
+    NotificationHelper::notifyStudent(
+        $pdo,
+        (int) $student['id'],
+        'borrow_confirmation',
+        "Book Borrowed: {$book['title']}",
+        "You borrowed \"{$book['title']}\" ({$book['book_code']}) on {$borrowDateStr}. Due date: {$dueInfo['due_date']} ({$dueInfo['label']}). Ref: {$transactionCode}.",
+        $transactionCode
+    );
 
     echo json_encode([
         'status'  => 'success',

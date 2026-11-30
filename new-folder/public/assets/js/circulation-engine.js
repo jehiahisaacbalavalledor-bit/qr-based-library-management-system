@@ -424,12 +424,15 @@
   /**
    * Live MySQL Sync: Fetches circulation status, active loans, fines, holidays & catalog
    */
-  async function syncFromServer() {
+  async function syncFromServer(options = {}) {
     if (!API_BASE) return { ok: false, offline: true };
     try {
+      const booksUrl = options && options.includeArchived
+        ? `${API_BASE}books/list.php?include_archived=1`
+        : `${API_BASE}books/list.php`;
       const [statusRes, booksRes] = await Promise.all([
         fetch(`${API_BASE}circulation/status.php`, { credentials: 'same-origin' }),
-        fetch(`${API_BASE}books/list.php`, { credentials: 'same-origin' })
+        fetch(booksUrl, { credentials: 'same-origin' })
       ]);
 
       const statusJson = await statusRes.json();
@@ -762,10 +765,77 @@
     });
     const json = await res.json();
     if (json.status === 'success') {
-      await syncFromServer();
+      await syncFromServer({ includeArchived: true });
       return { ok: true, message: json.message };
     }
     return { ok: false, message: json.message || 'Could not delete book.' };
+  }
+
+  async function archiveBookRemote(identifier, action = 'archive') {
+    if (!API_BASE) return { ok: false, offline: true };
+    const payload = typeof identifier === 'number'
+      ? { id: identifier, action }
+      : { bookCode: identifier, action };
+    const res = await fetch(`${API_BASE}books/archive.php`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+    if (json.status === 'success') {
+      await syncFromServer({ includeArchived: true });
+      return { ok: true, message: json.message };
+    }
+    return { ok: false, message: json.message || 'Could not update book archive state.' };
+  }
+
+  async function createStudentRemote(studentData) {
+    if (!API_BASE) return { ok: false, offline: true };
+    const res = await fetch(`${API_BASE}students/create.php`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(studentData)
+    });
+    const json = await res.json();
+    if (json.status === 'success') {
+      return { ok: true, message: json.message, data: json.data };
+    }
+    return { ok: false, message: json.message || 'Could not register student.' };
+  }
+
+  async function archiveStudentRemote(identifier, action = 'archive') {
+    if (!API_BASE) return { ok: false, offline: true };
+    const payload = typeof identifier === 'number'
+      ? { id: identifier, action }
+      : { studentNumber: identifier, action };
+    const res = await fetch(`${API_BASE}students/archive.php`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+    if (json.status === 'success') {
+      return { ok: true, message: json.message };
+    }
+    return { ok: false, message: json.message || 'Could not update student archive state.' };
+  }
+
+  async function updateAdminProfileRemote(profileData) {
+    if (!API_BASE) return { ok: false, offline: true };
+    const res = await fetch(`${API_BASE}auth/updateProfile.php`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profileData)
+    });
+    const json = await res.json();
+    if (json.status === 'success') {
+      return { ok: true, message: json.message, data: json.data };
+    }
+    return { ok: false, message: json.message || 'Could not update profile.' };
   }
 
   async function listStudentsRemote() {
@@ -843,8 +913,12 @@
     addBookRemote,
     updateBookRemote,
     deleteBookRemote,
+    archiveBookRemote,
     listStudentsRemote,
+    createStudentRemote,
     updateStudentRemote,
-    deleteStudentRemote
+    deleteStudentRemote,
+    archiveStudentRemote,
+    updateAdminProfileRemote
   };
 })(window);

@@ -1113,8 +1113,12 @@ body.admin-sidebar-collapsed .admin-main-wrap {
 
 /* Dedicated Module Visibility */
 .dashboard-container:not([data-admin-section="books"]) #booksInventorySection { display: none; }
+.dashboard-container:not([data-admin-section="inventory"]) #inventoryMonitoringSection { display: none; }
+.dashboard-container:not([data-admin-section="logs"]) #transactionLogsSection { display: none; }
 .dashboard-container:not([data-admin-section="students"]) #studentsManagementSection { display: none; }
 .dashboard-container:not([data-admin-section="reservations"]) #reservationsQueueSection { display: none; }
+.dashboard-container:not([data-admin-section="notifications"]) #notificationsAdminSection { display: none; }
+.dashboard-container:not([data-admin-section="tutorials"]) #adminTutorialsSection { display: none; }
 .dashboard-container:not([data-admin-section="reports"]) #reportsSubTabs,
 .dashboard-container:not([data-admin-section="reports"]) #reportsAndImportSection { display: none; }
 .dashboard-container:not([data-admin-section="system"]) #systemSubTabs,
@@ -1130,6 +1134,199 @@ body.admin-sidebar-collapsed .admin-main-wrap {
 .dashboard-container[data-system-tab="holidays"] .system-audit-block { display: none; }
 .dashboard-container[data-system-tab="audit"] .system-holidays-block,
 .dashboard-container[data-system-tab="audit"] .system-backup-actions { display: none; }
+
+/* Inventory Monitoring KPI Tiles & Filter Bars */
+.inv-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.inv-kpi-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #e2e8f0;
+  background-color: #ffffff;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.inv-kpi-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+
+.inv-kpi-card.active-filter {
+  border-width: 2px;
+  box-shadow: 0 0 0 3px rgba(0, 135, 90, 0.12);
+}
+
+.inv-kpi-val {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.inv-kpi-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.inv-kpi-card.inv-green { border-color: #bbf7d0; background: #f0fdf4; }
+.inv-kpi-card.inv-green .inv-kpi-val { color: #15803d; }
+
+.inv-kpi-card.inv-blue { border-color: #bfdbfe; background: #eff6ff; }
+.inv-kpi-card.inv-blue .inv-kpi-val { color: #1d4ed8; }
+
+.inv-kpi-card.inv-teal { border-color: #99f6e4; background: #f0fdfa; }
+.inv-kpi-card.inv-teal .inv-kpi-val { color: #0f766e; }
+
+.inv-kpi-card.inv-orange { border-color: #fed7aa; background: #fff7ed; }
+.inv-kpi-card.inv-orange .inv-kpi-val { color: #c2410c; }
+
+.inv-kpi-card.inv-amber { border-color: #fde68a; background: #fffbeb; }
+.inv-kpi-card.inv-amber .inv-kpi-val { color: #b45309; }
+
+.inv-kpi-card.inv-red { border-color: #fecaca; background: #fef2f2; }
+.inv-kpi-card.inv-red .inv-kpi-val { color: #dc2626; }
+
+.logs-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1120px) {
+  .inv-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .inv-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Notifications & Tutorials Admin Styles */
+.admin-notif-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.admin-notif-panel {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  background-color: #f8fafc;
+}
+
+.admin-ann-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 330px;
+  overflow-y: auto;
+}
+
+.admin-ann-item {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #00875a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.admin-ann-item.priority-urgent { border-left-color: #dc2626; }
+.admin-ann-item.priority-reminder { border-left-color: #d97706; }
+
+.admin-tutorial-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.admin-tutorial-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  background-color: #f8fafc;
+}
+
+.admin-tutorial-card h4 {
+  font-size: 14px;
+  color: #0f172a;
+  margin: 12px 0 4px;
+}
+
+.admin-tutorial-card p {
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.45;
+}
+
+.admin-tutorial-embed {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px dashed #64748b;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-tutorial-embed iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.admin-tutorial-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  color: #f8fafc;
+  text-align: center;
+  padding: 12px;
+}
+
+.admin-play-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #00875a;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  font-size: 17px;
+}
+
+@media (max-width: 960px) {
+  .admin-notif-grid,
+  .admin-tutorial-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* Responsive Breakpoints */
 @media (max-width: 1120px) {

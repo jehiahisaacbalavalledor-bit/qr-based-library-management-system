@@ -18,6 +18,13 @@ body {
 }
 
 /* Login & Register Cards */
+.login-split {
+  display: flex;
+  gap: 24px;
+  align-items: stretch;
+  flex-direction: column;
+}
+
 .login-card {
   background: #ffffff;
   width: 100%;
@@ -341,5 +348,83 @@ body {
 @keyframes cvsuSpin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Split Layout: Login Card + Side Video Tutorial Placeholder */
+.login-split-layout {
+  width: 100%;
+  max-width: 940px;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 24px;
+}
+
+.walkthrough-video-card {
+  flex: 1 1 460px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 20px;
+}
+
+/*Play icon goes here*/
+
+.login-video-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: rgb(15, 23, 42);
+  margin-bottom: 6px;
+}
+
+.login-video-subtitle {
+  display: block;
+  margin-block-start: 1em;
+  margin-block-end: 1em;
+  margin-inline-start: 0px;
+  margin-inline-end: 0px;
+  unicode-bidi: isolate;
+}
+
+.video-placeholder-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  overflow: hidden;
+  border-width: 2px;
+  border-style: dashed;
+  border-color: rgb(148, 163, 184);
+  border-image: none;
+  background: linear-gradient(135deg, rgb(15, 23, 42) 0%, rgb(30, 41, 59) 100%);
+}
+
+.video-play-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: #00875a;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  box-shadow: 0 4px 14px rgba(0, 135, 90, 0.45);
+}
+
+@media (max-width: 860px) {
+  .login-split-layout {
+    flex-direction: column;
+    max-width: 460px;
   }
 }

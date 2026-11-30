@@ -6,8 +6,10 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensurePhase3($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -53,9 +55,11 @@ try {
     if (!in_array($yearLevel, ['1st Year', '2nd Year', '3rd Year', '4th Year'], true)) {
         $yearLevel = $existing['year_level'];
     }
-    if (!in_array($accountStatus, ['active', 'suspended', 'graduated'], true)) {
+    if (!in_array($accountStatus, ['active', 'suspended', 'graduated', 'archived'], true)) {
         $accountStatus = $existing['account_status'];
     }
+
+    $archivedAtSql = $accountStatus === 'archived' ? 'COALESCE(archived_at, NOW())' : 'NULL';
 
     $stmtUpdate = $pdo->prepare("
         UPDATE students
@@ -65,7 +69,8 @@ try {
             course = ?,
             year_level = ?,
             campus = ?,
-            account_status = ?
+            account_status = ?,
+            archived_at = {$archivedAtSql}
         WHERE id = ?
     ");
     $stmtUpdate->execute([

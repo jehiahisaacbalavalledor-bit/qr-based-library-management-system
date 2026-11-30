@@ -8,6 +8,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/FineEngine.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/NotificationHelper.php';
 
 $authSession = AuthGuard::requireAuth(['admin', 'student']);
 
@@ -112,6 +113,15 @@ try {
     ]);
 
     $pdo->commit();
+
+    NotificationHelper::notifyStudent(
+        $pdo,
+        (int) $tx['student_id'],
+        'renewal',
+        "Loan Extended: {$tx['title']}",
+        "Your loan for \"{$tx['title']}\" (Ref: {$tx['transaction_code']}) has been renewed to {$newDueDate} ({$dueInfo['label']}). Renewal #{$newRenewalCount} of 2.",
+        $tx['transaction_code']
+    );
 
     echo json_encode([
         'status'  => 'success',

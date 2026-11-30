@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Book QR Code Generator &amp; Label Printer - CvSU Imus Campus</title>
-  <link rel="stylesheet" href="../../css/books-qr.css?v=1">
+  <link rel="stylesheet" href="../../css/books-qr.css?v=2">
   <link rel="icon" type="image/svg+xml" href="../../../assets/images/logo.svg">
 </head>
 <body class="dashboard-body">
@@ -44,7 +44,7 @@
         <div class="catalog-header-bar">
           <div>
             <h2 class="catalog-title">Library Catalog Holdings</h2>
-            <p class="catalog-subtitle">Select a book to preview its printable QR label, or check boxes for batch printing.</p>
+            <p class="catalog-subtitle">Click any book row to preview its printable QR label immediately, or check boxes for batch printing.</p>
           </div>
           <button type="button" class="btn-table-action" id="addNewBookBtn">+ Add New Book</button>
         </div>
@@ -165,12 +165,15 @@
         <form id="newBookForm">
           <div class="form-grid-2">
             <div>
-              <label for="newBookCode" class="field-label">Book Code / ID</label>
-              <input type="text" id="newBookCode" placeholder="BK-CVSU-007" class="form-control" required>
+              <label for="newBookCode" class="field-label">Book QR Code (Auto-Generated)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="newBookCode" placeholder="Auto-generated" class="form-control" style="font-family:monospace;font-weight:700;">
+                <button type="button" class="btn-table-action" id="regenQrBookCodeBtn" title="Generate new random QR code">New</button>
+              </div>
             </div>
             <div>
               <label for="newAccession" class="field-label">Accession Number</label>
-              <input type="text" id="newAccession" placeholder="ACC-2026-00107" class="form-control" required>
+              <input type="text" id="newAccession" placeholder="ACC-2026-48291" class="form-control">
             </div>
           </div>
 
@@ -248,6 +251,6 @@
   <script src="../../../assets/vendor/qrcode/qrcode.min.js"></script>
   <script src="../../../assets/js/route-guard.js"></script>
   <script src="../../../assets/js/circulation-engine.js"></script>
-  <script src="../../js/books-qr.js?v=2"></script>
+  <script src="../../js/books-qr.js?v=3"></script>
 </body>
 </html>

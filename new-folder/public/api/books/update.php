@@ -6,8 +6,10 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensurePhase3($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -48,6 +50,7 @@ try {
     $accessionNo    = trim($input['accessionNumber'] ?? $input['accession_number'] ?? $existing['accession_number']);
     $isbn           = trim($input['isbn'] ?? $existing['isbn'] ?? '');
     $callNo         = trim($input['callNumber'] ?? $input['call_number'] ?? $existing['call_number']);
+    $shelfLocation  = trim($input['shelfLocation'] ?? $input['shelf_location'] ?? ($existing['shelf_location'] ?? ''));
     $classification = trim($input['classification'] ?? $input['classification_number'] ?? $existing['classification_number']);
     $publisher      = trim($input['publisher'] ?? '');
     $pubYearRaw     = trim((string) ($input['publicationYear'] ?? $input['publication_year'] ?? ''));
@@ -85,6 +88,7 @@ try {
             accession_number = ?,
             isbn = ?,
             call_number = ?,
+            shelf_location = ?,
             classification_number = ?,
             publisher = ?,
             publication_year = ?,
@@ -101,6 +105,7 @@ try {
         $accessionNo !== '' ? $accessionNo : $existing['accession_number'],
         $isbn !== '' ? $isbn : null,
         $callNo,
+        $shelfLocation !== '' ? $shelfLocation : null,
         $classification,
         $publisher !== '' ? $publisher : null,
         $pubYear,
@@ -123,6 +128,7 @@ try {
             'category'              => $category,
             'isbn'                  => $isbn !== '' ? $isbn : null,
             'call_number'           => $callNo,
+            'shelf_location'        => $shelfLocation !== '' ? $shelfLocation : null,
             'classification_number' => $classification,
             'publisher'             => $publisher !== '' ? $publisher : null,
             'publication_year'      => $pubYear,

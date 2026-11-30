@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Library QR Scanner - Cavite State University Imus Campus</title>
-  <link rel="stylesheet" href="../../css/scanner.css?v=3">
+  <link rel="stylesheet" href="../../css/scanner.css?v=4">
   <link rel="icon" type="image/svg+xml" href="../../../assets/images/logo.svg">
 </head>
 <body>
@@ -75,79 +75,134 @@
         </div>
       </div>
 
-      <!-- Right Column: Decoded Result Card -->
+      <!-- Right Column: Combined Dual-QR Checkout & Return Desk -->
       <div class="scanner-panel">
-        <h2 class="scanner-panel-title">Decoded Scan Details</h2>
-
-        <div class="empty-state-view" id="scannerEmptyState">
-          <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-            <rect x="3" y="3" width="7" height="7"></rect>
-            <rect x="14" y="3" width="7" height="7"></rect>
-            <rect x="14" y="14" width="7" height="7"></rect>
-            <rect x="3" y="14" width="7" height="7"></rect>
-          </svg>
-          <h4>Ready to Scan</h4>
-          <p>Point a Student QR Pass or Book QR sticker at the camera, upload an image, or enter a code manually.</p>
+        <div class="desk-mode-header">
+          <h2 class="scanner-panel-title" style="margin-bottom:0;">Combined QR Circulation</h2>
+          <div class="desk-mode-switch" role="tablist" aria-label="Scanner Mode">
+            <button type="button" role="tab" class="mode-switch-btn active" id="modeBorrowBtn" data-desk-mode="borrow">Checkout (Borrow)</button>
+            <button type="button" role="tab" class="mode-switch-btn" id="modeReturnBtn" data-desk-mode="return">Return Check-In</button>
+          </div>
         </div>
 
-        <div class="decoded-content-box" id="scannerResultBox">
-          <div class="verified-header">
-            <div class="verified-title-flex">QR Code Verified</div>
-            <div class="verified-ref-tag" id="resRefCode">REF: BRW-2026-8492</div>
+        <!-- Borrow / Combined Dual-QR Checkout Panel -->
+        <div id="checkoutSlotsPanel">
+          <div class="dual-status-banner waiting" id="dualScanStatusBanner">
+            <div class="dual-status-left">
+              <span class="dual-step-pill" id="dualStepPill">0 / 2 Scanned</span>
+              <span id="dualStatusMessage">Scan a Student QR Pass and a Book QR Label (in any order).</span>
+            </div>
+            <div class="verified-ref-tag" id="resRefCode">REF: PENDING</div>
           </div>
 
-          <div class="scanned-details-grid">
-            <div class="scanned-detail-card">
-              <div class="scanned-label">Student Name</div>
-              <div class="scanned-value" id="resStudentName">Juan C. Dela Cruz</div>
+          <!-- Slot 1: Student Info -->
+          <div class="scan-slot-card" id="slotStudentCard">
+            <div class="scan-slot-header">
+              <div class="scan-slot-title-wrap">
+                <span class="slot-badge" id="studentSlotBadge">1. Student QR</span>
+                <span class="quota-pill" id="resActiveQuota" style="display:none;">Quota: 0 / 2</span>
+              </div>
+              <button type="button" class="btn-slot-clear" id="clearStudentSlotBtn" style="display:none;">Clear</button>
             </div>
-            <div class="scanned-detail-card">
-              <div class="scanned-label">Student Number</div>
-              <div class="scanned-value" id="resStudentNo">202410001</div>
+
+            <div class="slot-empty-prompt" id="studentSlotEmpty">
+              Waiting for <strong>Student QR ID Pass</strong> (or type a Student Number on the left).
             </div>
-            <div class="scanned-detail-card">
-              <div class="scanned-label">Course / Program</div>
-              <div class="scanned-value" id="resCourse">BS in Information Technology</div>
-            </div>
-            <div class="scanned-detail-card">
-              <div class="scanned-label">Contact Mobile</div>
-              <div class="scanned-value" id="resMobile">09171234567</div>
+
+            <div class="scanned-details-grid slot-filled-content" id="studentSlotFilled" style="display:none;">
+              <div class="scanned-detail-card">
+                <div class="scanned-label">Student Name</div>
+                <div class="scanned-value" id="resStudentName">-</div>
+              </div>
+              <div class="scanned-detail-card">
+                <div class="scanned-label">Student Number</div>
+                <div class="scanned-value" id="resStudentNo">-</div>
+              </div>
+              <div class="scanned-detail-card">
+                <div class="scanned-label">Course / Program</div>
+                <div class="scanned-value" id="resCourse">-</div>
+              </div>
+              <div class="scanned-detail-card">
+                <div class="scanned-label">Contact Mobile</div>
+                <div class="scanned-value" id="resMobile">-</div>
+              </div>
             </div>
           </div>
 
-          <div class="book-highlight-box" id="bookDetailsHighlight">
-            <div class="book-highlight-top">
-              <div class="book-highlight-tag">Selected Book</div>
-              <div class="quota-pill" id="resActiveQuota">Active Quota: 0 / 2 Books</div>
+          <!-- Slot 2: Book Info -->
+          <div class="scan-slot-card" id="slotBookCard">
+            <div class="scan-slot-header">
+              <div class="scan-slot-title-wrap">
+                <span class="slot-badge" id="bookSlotBadge">2. Book QR</span>
+                <span class="quota-pill" id="resBookAvailPill" style="display:none;">Available</span>
+              </div>
+              <button type="button" class="btn-slot-clear" id="clearBookSlotBtn" style="display:none;">Clear</button>
             </div>
-            <h4 id="resBookTitle">Clean Code: A Handbook of Agile Software Craftsmanship</h4>
-            <p>
-              Call Number: <strong id="resCallNo">QA 76.6 .C67</strong> |
-              Due Date: <strong id="resDueDate">Nov 21, 2026</strong> (<span id="resLoanDurationLabel">3 Days</span>)
-            </p>
-            <div class="book-picker-wrap" id="resBookPickerWrap">
-              <div class="book-picker-grid">
-                <div>
-                  <label for="resBookSelect" class="picker-label">Assign Book to Issue</label>
-                  <select id="resBookSelect" class="picker-select"></select>
-                </div>
-                <div>
-                  <label for="resLoanTypeSelect" class="picker-label">Loan Duration</label>
-                  <select id="resLoanTypeSelect" class="picker-select">
-                    <option value="3_days">3 Days</option>
-                    <option value="2_days">2 Days</option>
-                    <option value="1_day">1 Day</option>
-                    <option value="overnight">Overnight (10 AM)</option>
-                  </select>
-                </div>
+
+            <div class="slot-empty-prompt" id="bookSlotEmpty">
+              Waiting for <strong>Book QR Sticker</strong> (or enter a Book Code / pick manually below).
+            </div>
+
+            <div class="book-highlight-box slot-filled-content" id="bookSlotFilled" style="display:none;margin-bottom:0;">
+              <h4 id="resBookTitle">-</h4>
+              <p>
+                Book QR: <strong id="resBookCode">-</strong> |
+                Call No: <strong id="resCallNo">-</strong> |
+                Acc #: <strong id="resBookAccession">-</strong>
+              </p>
+            </div>
+
+            <div class="manual-book-fallback" id="resBookPickerWrap">
+              <label for="resBookSelect" class="picker-label">Manual Fallback (if book QR sticker is unreadable)</label>
+              <select id="resBookSelect" class="picker-select">
+                <option value="">-- Scan Book QR or choose manually --</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Combined Loan Settings -->
+          <div class="loan-settings-bar">
+            <div class="loan-setting-col">
+              <label for="resLoanTypeSelect" class="picker-label">Loan Duration</label>
+              <select id="resLoanTypeSelect" class="picker-select">
+                <option value="3_days">3 Days</option>
+                <option value="2_days">2 Days</option>
+                <option value="1_day">1 Day</option>
+                <option value="overnight">Overnight (10:00 AM)</option>
+              </select>
+            </div>
+            <div class="loan-setting-col">
+              <div class="picker-label">Computed Due Date</div>
+              <div class="due-date-display">
+                <strong id="resDueDate">-</strong>
+                <span id="resLoanDurationLabel">(3-Day Loan)</span>
               </div>
             </div>
           </div>
 
           <div class="scan-action-flex">
-            <button type="button" class="btn-approve-borrow" id="approveBorrowBtn">Approve &amp; Complete Borrowing</button>
-            <button type="button" class="btn-scan-again" id="scanNextBtn">Scan Next</button>
+            <button type="button" class="btn-approve-borrow" id="approveBorrowBtn" disabled>
+              Scan Student &amp; Book QR to Checkout
+            </button>
+            <button type="button" class="btn-scan-again" id="scanNextBtn">Reset Both</button>
           </div>
+        </div>
+
+        <!-- Return Check-In Mode Panel -->
+        <div id="returnScanPanel" style="display:none;">
+          <div class="dual-status-banner waiting" id="returnScanBanner">
+            <div class="dual-status-left">
+              <span class="dual-step-pill">Return Mode</span>
+              <span id="returnStatusMessage">Scan a borrowed Book QR or Student QR to check in a return.</span>
+            </div>
+          </div>
+
+          <div class="empty-state-view" id="returnEmptyState" style="padding:28px 16px;">
+            <h4>Ready for Return Check-In</h4>
+            <p>Scan the returning Book QR label (or Student QR pass) to locate the active loan and calculate any overdue fine.</p>
+          </div>
+
+          <div id="returnMatchList" class="return-match-list" style="display:none;"></div>
         </div>
 
         <!-- Last Completed Receipt -->
@@ -287,6 +342,6 @@
   <script src="../../../assets/js/route-guard.js"></script>
   <script src="../../../assets/js/circulation-engine.js"></script>
   <script src="../../../assets/vendor/qrcode/jsQR.js"></script>
-  <script src="../../js/scanner.js?v=4"></script>
+  <script src="../../js/scanner.js?v=5"></script>
 </body>
 </html>

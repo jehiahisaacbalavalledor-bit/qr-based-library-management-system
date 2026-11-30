@@ -7,18 +7,29 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/FineEngine.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensurePhase3($pdo);
 
-$type  = trim($_GET['type'] ?? 'daily_borrowing');
-$date  = trim($_GET['date'] ?? date('Y-m-d'));
-$month = trim($_GET['month'] ?? date('Y-m'));
+$type    = trim($_GET['type'] ?? 'daily_borrowing');
+$date    = trim($_GET['date'] ?? date('Y-m-d'));
+$month   = trim($_GET['month'] ?? date('Y-m'));
+$from    = trim($_GET['from'] ?? date('Y-m-01'));
+$to      = trim($_GET['to'] ?? date('Y-m-d'));
+$student = trim($_GET['student'] ?? '');
 
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
     $date = date('Y-m-d');
 }
 if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
     $month = date('Y-m');
+}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+    $from = date('Y-m-01');
+}
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+    $to = date('Y-m-d');
 }
 
 try {
@@ -131,18 +142,124 @@ try {
         case 'book_inventory':
             $title = 'Book Inventory Report';
             $subtitle = "Generated on: " . date('Y-m-d H:i');
-            $columns = ['Book Code', 'Accession No.', 'Classification', 'ISBN', 'Title', 'Author', 'Publisher', 'Year', 'Category', 'Call No.', 'Available', 'Total', 'Room Use'];
+            $columns = ['Book Code', 'Accession No.', 'Classification', 'ISBN', 'Title', 'Author', 'Publisher', 'Year', 'Category', 'Call No.', 'Shelf Location', 'Available', 'Total', 'Room Use', 'Status'];
             $stmt = $pdo->query("SELECT * FROM books ORDER BY id ASC");
             foreach ($stmt->fetchAll() as $r) {
                 $rows[] = [
                     $r['book_code'], $r['accession_number'] ?: 'N/A', $r['classification_number'] ?: '—',
                     $r['isbn'] ?: 'N/A', $r['title'], $r['author'],
                     $r['publisher'] ?: 'N/A', $r['publication_year'] ?: '—',
-                    $r['category'], $r['call_number'],
+                    $r['category'], $r['call_number'], $r['shelf_location'] ?: '—',
                     (int) $r['available_copies'], (int) $r['total_copies'],
-                    !empty($r['is_room_use_only']) ? 'YES' : 'NO'
+                    !empty($r['is_room_use_only']) ? 'YES' : 'NO',
+                    strtoupper((string) ($r['status'] ?? 'available'))
                 ];
             }
+            break;
+
+        case 'date_range_transactions':
+            $title = 'Date-Range Borrowing & Return Summary';
+            $subtitle = "Range: {$from} to {$to}";
+            $columns = ['Transaction Code', 'Student No.', 'Student Name', 'Book Code', 'Book Title', 'Borrow Date', 'Due Date', 'Return Date', 'Condition', 'Fine (PHP)', 'Librarian', 'Status'];
+            $stmt = $pdo->prepare("
+                SELECT bt.transaction_code, s.student_number, s.full_name, b.book_code, b.title,
+                       bt.borrow_date, bt.due_date, bt.actual_return_date, bt.book_condition, bt.return_status,
+                       COALESCE(a1.full_name, 'Library Staff') AS librarian_name,
+                       COALESCE(f.fine_amount, 0) AS fine_amount
+                FROM borrow_transactions bt
+                JOIN students s ON bt.student_id = s.id
+                JOIN books b ON bt.book_id = b.id
+                LEFT JOIN admins a1 ON bt.librarian_id = a1.id
+                LEFT JOIN fines f ON f.transaction_id = bt.id
+                WHERE bt.borrow_date BETWEEN ? AND ?
+                ORDER BY bt.borrow_date DESC, bt.id DESC
+            ");
+            $stmt->execute([$from, $to]);
+            foreach ($stmt->fetchAll() as $r) {
+                $rows[] = [
+                    $r['transaction_code'], $r['student_number'], $r['full_name'],
+                    $r['book_code'], $r['title'], $r['borrow_date'], $r['due_date'],
+                    $r['actual_return_date'] ?: '—', strtoupper($r['book_condition']),
+                    number_format((float) $r['fine_amount'], 2), $r['librarian_name'], strtoupper($r['return_status'])
+                ];
+            }
+            break;
+
+        case 'borrower_history':
+            $title = 'Borrower Transaction History Report';
+            $subtitle = ($student !== '' ? "Borrower Filter: {$student} | " : 'All Borrowers | ') . "Period: {$from} to {$to}";
+            $columns = ['Student No.', 'Student Name', 'Course', 'Transaction Code', 'Book Code', 'Book Title', 'Borrow Date', 'Due Date', 'Return Date', 'Status', 'Fine (PHP)', 'Payment'];
+            $sql = "
+                SELECT s.student_number, s.full_name, s.course, bt.transaction_code, b.book_code, b.title,
+                       bt.borrow_date, bt.due_date, bt.actual_return_date, bt.return_status,
+                       COALESCE(f.fine_amount, 0) AS fine_amount, COALESCE(f.payment_status, '—') AS payment_status
+                FROM borrow_transactions bt
+                JOIN students s ON bt.student_id = s.id
+                JOIN books b ON bt.book_id = b.id
+                LEFT JOIN fines f ON f.transaction_id = bt.id
+                WHERE bt.borrow_date BETWEEN ? AND ?
+            ";
+            $params = [$from, $to];
+            if ($student !== '') {
+                $sql .= " AND (s.student_number LIKE ? OR s.full_name LIKE ?)";
+                $like = '%' . $student . '%';
+                $params[] = $like;
+                $params[] = $like;
+            }
+            $sql .= " ORDER BY bt.borrow_date DESC, bt.id DESC";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            foreach ($stmt->fetchAll() as $r) {
+                $rows[] = [
+                    $r['student_number'], $r['full_name'], $r['course'], $r['transaction_code'],
+                    $r['book_code'], $r['title'], $r['borrow_date'], $r['due_date'],
+                    $r['actual_return_date'] ?: '—', strtoupper($r['return_status']),
+                    number_format((float) $r['fine_amount'], 2), strtoupper((string) $r['payment_status'])
+                ];
+            }
+            break;
+
+        case 'damaged_lost_inventory':
+            $title = 'Damaged & Lost Library Materials Report';
+            $subtitle = "Generated on: " . date('Y-m-d H:i');
+            $columns = ['Source', 'Ref / Copy Barcode', 'Book Code', 'Book Title', 'Shelf Location', 'Borrower', 'Condition', 'Replacement Status', 'Fine (PHP)', 'Date / Notes'];
+            $stmt = $pdo->query("
+                SELECT bt.transaction_code, b.book_code, b.title, b.shelf_location,
+                       CONCAT(s.full_name, ' (', s.student_number, ')') AS borrower,
+                       bt.book_condition, COALESCE(f.replacement_status, 'pending_replacement') AS replacement_status,
+                       COALESCE(f.fine_amount, 0) AS fine_amount,
+                       COALESCE(bt.actual_return_date, bt.due_date) AS event_date
+                FROM borrow_transactions bt
+                JOIN students s ON bt.student_id = s.id
+                JOIN books b ON bt.book_id = b.id
+                LEFT JOIN fines f ON f.transaction_id = bt.id
+                WHERE bt.return_status IN ('damaged', 'lost') OR bt.book_condition IN ('damaged', 'lost')
+                ORDER BY bt.updated_at DESC
+            ");
+            foreach ($stmt->fetchAll() as $r) {
+                $rows[] = [
+                    'TRANSACTION', $r['transaction_code'], $r['book_code'], $r['title'],
+                    $r['shelf_location'] ?: '—', $r['borrower'], strtoupper($r['book_condition']),
+                    strtoupper((string) $r['replacement_status']), number_format((float) $r['fine_amount'], 2),
+                    $r['event_date']
+                ];
+            }
+            try {
+                $cStmt = $pdo->query("
+                    SELECT bc.copy_barcode, b.book_code, b.title, b.shelf_location, bc.condition_status, bc.notes, bc.updated_at
+                    FROM book_copies bc
+                    JOIN books b ON bc.book_id = b.id
+                    WHERE bc.condition_status IN ('damaged', 'lost')
+                    ORDER BY bc.updated_at DESC
+                ");
+                foreach ($cStmt->fetchAll() as $c) {
+                    $rows[] = [
+                        'PHYSICAL COPY', $c['copy_barcode'], $c['book_code'], $c['title'],
+                        $c['shelf_location'] ?: '—', 'Inventory Inspection', strtoupper($c['condition_status']),
+                        'NEEDS ATTENTION', '0.00', trim(substr((string) $c['updated_at'], 0, 10) . ' ' . ($c['notes'] ?? ''))
+                    ];
+                }
+            } catch (Throwable $e) {}
             break;
 
         case 'student_borrowing':

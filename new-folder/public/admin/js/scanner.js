@@ -8,12 +8,16 @@
 
   const STORAGE_LOGS_KEY = 'cvsu_circulation_scan_logs';
   const STORAGE_USERS_KEY = 'cvsu_library_registered_users';
+  const LATEST_BOOK_SCAN_KEY = 'cvsu_latest_book_qr_scan';
 
   let videoStream = null;
   let isScanning = false;
   let scanAnimationId = null;
   let lastScannedPayload = null;
-  let currentDecodedData = null;
+  let deskMode = 'borrow'; // 'borrow' | 'return'
+  let scannedStudent = null;
+  let scannedBook = null;
+  let pendingRefCode = null;
   let cachedStudentsMap = new Map();
   let decodeCanvas = null;
 
@@ -188,230 +192,595 @@
     localStorage.setItem(STORAGE_LOGS_KEY, JSON.stringify(logs));
   }
 
-  // Parse QR Code string into structured borrower object
-  function parseQrPayload(raw) {
-    if (!raw) return null;
-    raw = raw.trim();
-
-    // 1. Try JSON parsing
-    try {
-      const obj = JSON.parse(raw);
-
-      // 1A. Scanned Book QR Code (New Dual QR System)
-      if (obj.type === 'CVSU_BOOK_QR' || (obj.bookCode && !obj.studentNo)) {
-        return {
-          isBookOnly: true,
-          type: 'CVSU_BOOK_QR',
-          bookCode: obj.bookCode,
-          accessionNo: obj.accessionNo || 'ACC-2026-N/A',
-          callNo: obj.callNo || 'QA 76.6',
-          book: obj.title || 'Library Catalog Book',
-          author: obj.author || 'CvSU Author',
-          category: obj.category || 'General Collection',
-          isRoomUseOnly: obj.isRoomUseOnly ? true : false,
-          studentNo: '202410001',
-          name: 'Juan C. Dela Cruz',
-          course: 'BS Information Technology',
-          email: 'juan.delacruz@cvsu.edu.ph',
-          mobile: '09171234567',
-          ref: 'BRW-' + (obj.bookCode || '2026') + '-' + Math.floor(100 + Math.random() * 900),
-          borrowDate: new Date().toISOString().split('T')[0],
-          dueDate: new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]
-        };
-      }
-
-      if (obj.studentNo || obj.studentNumber) {
-        const sNo = String(obj.studentNo || obj.studentNumber);
-        const stuRec = cachedStudentsMap.get(sNo.replace(/[\s-]/g, '')) || null;
-        const isStudentIdOnly = obj.type === 'CVSU_STUDENT_ID' || (!obj.bookCode && !obj.book && !obj.bookTitle);
-        return {
-          isStudentIdOnly,
-          studentNo: sNo,
-          name: obj.name || obj.fullName || (stuRec ? stuRec.full_name : `Student ${sNo}`),
-          course: obj.course || (stuRec ? stuRec.course : 'BS Information Technology'),
-          email: obj.email || (stuRec ? stuRec.email : `${sNo}@cvsu.edu.ph`),
-          mobile: obj.mobile || (stuRec && stuRec.mobile_number ? stuRec.mobile_number : 'See Student Record'),
-          book: obj.book || obj.bookTitle || 'Select a book below',
-          callNo: obj.callNo || obj.callNumber || '—',
-          bookCode: obj.bookCode || '',
-          loanType: obj.loanType || '3_days',
-          ref: obj.ref || obj.referenceNo || ('BRW-' + new Date().getFullYear() + '-' + String(Date.now()).slice(-4) + Math.floor(10 + Math.random() * 90)),
-          borrowDate: obj.borrowDate || new Date().toISOString().split('T')[0],
-          dueDate: obj.dueDate || new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0]
-        };
-      }
-    } catch (e) {
-      // Not JSON, continue to next parsers
+  function lookupCatalogBook(codeOrAcc, fallbackTitle) {
+    const engine = window.CvsuCirculationEngine;
+    const catalog = engine && typeof engine.getCatalog === 'function' ? engine.getCatalog() : [];
+    const target = String(codeOrAcc || '').trim().toLowerCase();
+    if (target) {
+      const exact = catalog.find(b =>
+        String(b.book_code || '').trim().toLowerCase() === target ||
+        String(b.accession_number || '').trim().toLowerCase() === target
+      );
+      if (exact) return exact;
     }
+    if (fallbackTitle) {
+      const t = String(fallbackTitle).trim().toLowerCase();
+      const byTitle = catalog.find(b => String(b.title || '').trim().toLowerCase() === t);
+      if (byTitle) return byTitle;
+    }
+    return null;
+  }
 
-    // 2. Try Pipe Delimited Format (CVSU_BORROW:202410001|Name|Course|Book|CallNo|Ref|BorrowDate|DueDate)
-    if (raw.includes('|')) {
-      let clean = raw.replace(/^CVSU_BORROW:/, '').replace(/^CVSU_STUDENT_ID:/, '');
-      const parts = clean.split('|');
+  function lookupRegisteredStudent(studentNoRaw) {
+    const clean = String(studentNoRaw || '').replace(/[\s-]/g, '').trim();
+    if (!clean) return null;
+    if (cachedStudentsMap.has(clean)) {
+      const s = cachedStudentsMap.get(clean);
       return {
-        studentNo: parts[0] || '202410001',
-        name: parts[1] || 'Juan C. Dela Cruz',
-        course: parts[2] || 'BS Information Technology',
-        book: parts[3] || 'Library Book Collection',
-        callNo: parts[4] || 'QA 76.6',
-        ref: parts[5] || ('REF-' + Math.floor(1000 + Math.random() * 9000)),
-        borrowDate: parts[6] || new Date().toISOString().split('T')[0],
-        dueDate: parts[7] || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0],
-        mobile: '09171234567',
-        email: `${parts[0] || 'student'}@cvsu.edu.ph`
+        studentNo: String(s.student_number || clean),
+        name: s.full_name || `Student ${clean}`,
+        course: s.course || 'BS Information Technology',
+        email: s.email || `${clean}@cvsu.edu.ph`,
+        mobile: s.mobile_number || 'N/A',
+        accountStatus: s.account_status || 'active'
       };
     }
-
-    // 3. Fallback: Lookup Student from Registered Users
     try {
       const users = JSON.parse(localStorage.getItem(STORAGE_USERS_KEY)) || [];
-      const cleanInput = raw.replace(/[\s-]/g, '');
-      const matched = users.find(u => (u.studentNumber || '').replace(/[\s-]/g, '') === cleanInput);
+      const matched = users.find(u => String(u.studentNumber || '').replace(/[\s-]/g, '') === clean);
       if (matched) {
         return {
-          studentNo: matched.studentNumber,
+          studentNo: String(matched.studentNumber),
           name: matched.fullName || `Student ${matched.studentNumber}`,
           course: matched.course || 'BS Information Technology',
-          email: matched.email || 'student@cvsu.edu.ph',
-          mobile: matched.mobile || '09171234567',
-          book: 'Clean Code: A Handbook of Agile Software Craftsmanship',
-          callNo: 'QA 76.6 .C67',
-          ref: 'BRW-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000),
-          borrowDate: new Date().toISOString().split('T')[0],
-          dueDate: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
+          email: matched.email || `${clean}@cvsu.edu.ph`,
+          mobile: matched.mobile || 'N/A',
+          accountStatus: matched.accountStatus || 'active'
         };
       }
     } catch (e) {}
+    return null;
+  }
 
-    // 4. Generic Fallback
+  function buildStudentRecord(rawObj) {
+    const sNo = String(rawObj.studentNo || rawObj.studentNumber || '').trim();
+    const dbRec = lookupRegisteredStudent(sNo);
     return {
-      studentNo: raw.substring(0, 20),
-      name: 'CvSU Student Borrower',
-      course: 'CvSU - Imus Campus',
-      email: 'student@cvsu.edu.ph',
-      mobile: '09XXXXXXXXX',
-      book: 'Library Book Loan',
-      callNo: 'LIB-COLLECTION',
-      ref: 'BRW-' + Math.floor(1000 + Math.random() * 9000),
-      borrowDate: new Date().toISOString().split('T')[0],
-      dueDate: new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]
+      studentNo: dbRec ? dbRec.studentNo : sNo,
+      name: (dbRec && dbRec.name) || rawObj.name || rawObj.fullName || `Student ${sNo}`,
+      course: (dbRec && dbRec.course) || rawObj.course || 'BS Information Technology',
+      email: (dbRec && dbRec.email) || rawObj.email || `${sNo}@cvsu.edu.ph`,
+      mobile: (dbRec && dbRec.mobile) || rawObj.mobile || 'See Student Record',
+      accountStatus: (dbRec && dbRec.accountStatus) || 'active'
     };
   }
 
-  // Handle Successfully Scanned QR Code
+  function buildBookRecord(rawObj) {
+    const code = String(rawObj.bookCode || rawObj.book_code || '').trim();
+    const acc = String(rawObj.accessionNo || rawObj.acc || rawObj.accession_number || '').trim();
+    const titleFallback = rawObj.title || rawObj.book || rawObj.bookTitle || '';
+    const dbBook = lookupCatalogBook(code || acc, titleFallback);
+    if (dbBook) {
+      return {
+        bookCode: dbBook.book_code,
+        accessionNo: dbBook.accession_number || acc || 'N/A',
+        callNo: dbBook.call_number || rawObj.callNo || 'N/A',
+        title: dbBook.title,
+        author: dbBook.author || rawObj.author || 'CvSU Author',
+        category: dbBook.category || rawObj.category || 'General Collection',
+        totalCopies: Number(dbBook.total_copies ?? 1),
+        availableCopies: Number(dbBook.available_copies ?? 0),
+        isRoomUseOnly: Number(dbBook.is_room_use_only) === 1
+      };
+    }
+    return {
+      bookCode: code,
+      accessionNo: acc || 'N/A',
+      callNo: rawObj.callNo || rawObj.callNumber || 'N/A',
+      title: titleFallback || `Book ${code}`,
+      author: rawObj.author || 'CvSU Author',
+      category: rawObj.category || 'General Collection',
+      totalCopies: 1,
+      availableCopies: 1,
+      isRoomUseOnly: Boolean(rawObj.isRoomUseOnly || Number(rawObj.roomOnly) === 1)
+    };
+  }
+
+  // Classify & parse any QR payload into Student, Book, Combined, or Unknown (zero fake fallback)
+  function classifyAndParseQr(raw) {
+    if (!raw) return { kind: 'unknown', raw: '' };
+    const trimmed = String(raw).trim();
+
+    // 1. JSON QR Payloads
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj && typeof obj === 'object') {
+        const hasStudent = Boolean(obj.studentNo || obj.studentNumber);
+        const hasBook = Boolean(obj.bookCode || obj.book_code || obj.book || obj.bookTitle);
+
+        if (obj.type === 'CVSU_BOOK_QR' || (hasBook && !hasStudent)) {
+          return { kind: 'book', book: buildBookRecord(obj) };
+        }
+        if (obj.type === 'CVSU_STUDENT_ID' || obj.type === 'CVSU_STUDENT_QR' || (hasStudent && !hasBook)) {
+          return { kind: 'student', student: buildStudentRecord(obj) };
+        }
+        if (hasStudent && hasBook) {
+          return {
+            kind: 'combined',
+            student: buildStudentRecord(obj),
+            book: buildBookRecord(obj),
+            loanType: obj.loanType || '3_days',
+            ref: obj.ref || obj.referenceNo || ''
+          };
+        }
+      }
+    } catch (e) {
+      // Not JSON — fall through to delimited / plain code parsers
+    }
+
+    // 2. Fallback Book QR string: CVSU:<bookCode>|<callNo>|<accessionNo>
+    if (/^CVSU:/i.test(trimmed) && trimmed.includes('|')) {
+      const parts = trimmed.replace(/^CVSU:/i, '').split('|');
+      return {
+        kind: 'book',
+        book: buildBookRecord({
+          bookCode: parts[0] || '',
+          callNo: parts[1] || 'N/A',
+          accessionNo: parts[2] || 'N/A'
+        })
+      };
+    }
+
+    // 3. Pipe-delimited Student ID or Combined Borrow Slip
+    if (trimmed.includes('|')) {
+      if (/^CVSU_STUDENT_ID:/i.test(trimmed)) {
+        const parts = trimmed.replace(/^CVSU_STUDENT_ID:/i, '').split('|');
+        return {
+          kind: 'student',
+          student: buildStudentRecord({ studentNo: parts[0], name: parts[1], course: parts[2] })
+        };
+      }
+      if (/^CVSU_BORROW:/i.test(trimmed)) {
+        const parts = trimmed.replace(/^CVSU_BORROW:/i, '').split('|');
+        return {
+          kind: 'combined',
+          student: buildStudentRecord({ studentNo: parts[0], name: parts[1], course: parts[2] }),
+          book: buildBookRecord({ title: parts[3], callNo: parts[4] }),
+          ref: parts[5] || ''
+        };
+      }
+    }
+
+    // 4. Plain Book Code or Accession Number (e.g. BK-2026-A7F3C9, BK-CVSU-001, ACC-2026-00101)
+    const matchedBook = lookupCatalogBook(trimmed, '');
+    if (matchedBook) {
+      return { kind: 'book', book: buildBookRecord(matchedBook) };
+    }
+
+    // 5. Plain Student Number (e.g. 202410001)
+    const matchedStudent = lookupRegisteredStudent(trimmed);
+    if (matchedStudent) {
+      return { kind: 'student', student: matchedStudent };
+    }
+
+    return { kind: 'unknown', raw: trimmed };
+  }
+
+  function populateManualBookSelect() {
+    const bookSel = document.getElementById('resBookSelect');
+    if (!bookSel || !window.CvsuCirculationEngine) return;
+    const catalog = window.CvsuCirculationEngine.getCatalog();
+    const selectedCode = scannedBook ? scannedBook.bookCode : '';
+    bookSel.innerHTML = '<option value="">-- Scan Book QR or choose manually --</option>' + catalog.map(b => {
+      const avail = Number(b.available_copies || 0);
+      const roomTag = Number(b.is_room_use_only) === 1 ? ' [Room Use Only]' : '';
+      const selAttr = b.book_code === selectedCode ? 'selected' : '';
+      return `<option value="${escReceiptHtml(b.book_code)}" ${selAttr}>${escReceiptHtml(b.book_code)} — ${escReceiptHtml(b.title)} (${avail} avail)${roomTag}</option>`;
+    }).join('');
+  }
+
+  function generatePendingRef() {
+    if (!pendingRefCode) {
+      pendingRefCode = 'BRW-' + new Date().getFullYear() + '-' + String(Date.now()).slice(-4) + Math.floor(10 + Math.random() * 90);
+    }
+    return pendingRefCode;
+  }
+
+  function renderCombinedCheckoutUI() {
+    const engine = window.CvsuCirculationEngine;
+    const banner = document.getElementById('dualScanStatusBanner');
+    const stepPill = document.getElementById('dualStepPill');
+    const statusMsg = document.getElementById('dualStatusMessage');
+    const refEl = document.getElementById('resRefCode');
+
+    const studentCard = document.getElementById('slotStudentCard');
+    const studentEmpty = document.getElementById('studentSlotEmpty');
+    const studentFilled = document.getElementById('studentSlotFilled');
+    const clearStuBtn = document.getElementById('clearStudentSlotBtn');
+    const quotaEl = document.getElementById('resActiveQuota');
+
+    const bookCard = document.getElementById('slotBookCard');
+    const bookEmpty = document.getElementById('bookSlotEmpty');
+    const bookFilled = document.getElementById('bookSlotFilled');
+    const clearBookBtn = document.getElementById('clearBookSlotBtn');
+    const availPill = document.getElementById('resBookAvailPill');
+
+    const loanSel = document.getElementById('resLoanTypeSelect');
+    const dueEl = document.getElementById('resDueDate');
+    const durEl = document.getElementById('resLoanDurationLabel');
+    const approveBtn = document.getElementById('approveBorrowBtn');
+
+    // Sync due date preview
+    const todayStr = engine ? engine.toYmd(new Date()) : new Date().toISOString().split('T')[0];
+    const loanType = loanSel ? loanSel.value : '3_days';
+    const dueInfo = engine
+      ? engine.computeDueDate(todayStr, loanType)
+      : { dueDate: todayStr, label: '3-Day Loan' };
+    if (dueEl) dueEl.textContent = dueInfo.dueDate;
+    if (durEl) durEl.textContent = `(${dueInfo.label})`;
+
+    // Refresh book from live catalog if available
+    if (scannedBook) {
+      const fresh = lookupCatalogBook(scannedBook.bookCode || scannedBook.accessionNo, scannedBook.title);
+      if (fresh) {
+        scannedBook = buildBookRecord(fresh);
+      }
+    }
+
+    // Slot 1: Student
+    let studentBlocker = '';
+    if (scannedStudent) {
+      if (studentEmpty) studentEmpty.style.display = 'none';
+      if (studentFilled) studentFilled.style.display = 'grid';
+      if (clearStuBtn) clearStuBtn.style.display = 'inline-block';
+      document.getElementById('resStudentName').textContent = scannedStudent.name;
+      document.getElementById('resStudentNo').textContent = scannedStudent.studentNo;
+      document.getElementById('resCourse').textContent = scannedStudent.course;
+      document.getElementById('resMobile').textContent = scannedStudent.mobile;
+
+      const activeLoans = engine ? engine.getActiveLoansForStudent(scannedStudent.studentNo) : [];
+      const unpaidFines = engine ? engine.getUnpaidFinesForStudent(scannedStudent.studentNo) : [];
+      const unpaidTotal = unpaidFines.reduce((sum, f) => sum + Number(f.fineAmount || 0), 0);
+      const maxBooks = engine ? engine.MAX_ACTIVE_BOOKS : 2;
+
+      if (scannedStudent.accountStatus && scannedStudent.accountStatus !== 'active') {
+        studentBlocker = `Student account is ${scannedStudent.accountStatus.toUpperCase()}.`;
+      } else if (activeLoans.length >= maxBooks) {
+        studentBlocker = `2-Book Limit Reached (${activeLoans.length}/${maxBooks} active loans).`;
+      } else if (unpaidTotal > 0) {
+        studentBlocker = `Student has ₱${unpaidTotal.toFixed(2)} in unpaid fines.`;
+      }
+
+      if (quotaEl) {
+        quotaEl.style.display = 'inline-block';
+        if (unpaidTotal > 0) {
+          quotaEl.textContent = `Unpaid Fine: ₱${unpaidTotal.toFixed(2)}`;
+          quotaEl.style.background = '#fee2e2';
+          quotaEl.style.color = '#dc2626';
+        } else {
+          quotaEl.textContent = `Active Quota: ${activeLoans.length} / ${maxBooks}`;
+          quotaEl.style.background = activeLoans.length >= maxBooks ? '#fee2e2' : '#dcfce7';
+          quotaEl.style.color = activeLoans.length >= maxBooks ? '#dc2626' : '#166534';
+        }
+      }
+      if (studentCard) {
+        studentCard.classList.toggle('filled', !studentBlocker);
+        studentCard.classList.toggle('error-slot', Boolean(studentBlocker));
+      }
+    } else {
+      if (studentEmpty) studentEmpty.style.display = 'block';
+      if (studentFilled) studentFilled.style.display = 'none';
+      if (clearStuBtn) clearStuBtn.style.display = 'none';
+      if (quotaEl) quotaEl.style.display = 'none';
+      if (studentCard) {
+        studentCard.classList.remove('filled', 'error-slot');
+      }
+    }
+
+    // Slot 2: Book
+    let bookBlocker = '';
+    if (scannedBook) {
+      if (bookEmpty) bookEmpty.style.display = 'none';
+      if (bookFilled) bookFilled.style.display = 'block';
+      if (clearBookBtn) clearBookBtn.style.display = 'inline-block';
+      document.getElementById('resBookTitle').textContent = scannedBook.title;
+      document.getElementById('resBookCode').textContent = scannedBook.bookCode || 'N/A';
+      document.getElementById('resCallNo').textContent = scannedBook.callNo || 'N/A';
+      document.getElementById('resBookAccession').textContent = scannedBook.accessionNo || 'N/A';
+
+      if (scannedBook.isRoomUseOnly) {
+        bookBlocker = 'Room Use Only: Special Collection items cannot be checked out.';
+      } else if (scannedBook.availableCopies <= 0) {
+        bookBlocker = 'No available copies left in shelf stock.';
+      }
+
+      if (availPill) {
+        availPill.style.display = 'inline-block';
+        if (scannedBook.isRoomUseOnly) {
+          availPill.textContent = 'ROOM USE ONLY';
+          availPill.style.background = '#fef08a';
+          availPill.style.color = '#854d0e';
+        } else if (scannedBook.availableCopies <= 0) {
+          availPill.textContent = `0 / ${scannedBook.totalCopies} Out of Stock`;
+          availPill.style.background = '#fee2e2';
+          availPill.style.color = '#dc2626';
+        } else {
+          availPill.textContent = `${scannedBook.availableCopies} / ${scannedBook.totalCopies} Available`;
+          availPill.style.background = '#dcfce7';
+          availPill.style.color = '#166534';
+        }
+      }
+      if (bookCard) {
+        bookCard.classList.toggle('filled', !bookBlocker);
+        bookCard.classList.toggle('error-slot', Boolean(bookBlocker));
+      }
+    } else {
+      if (bookEmpty) bookEmpty.style.display = 'block';
+      if (bookFilled) bookFilled.style.display = 'none';
+      if (clearBookBtn) clearBookBtn.style.display = 'none';
+      if (availPill) availPill.style.display = 'none';
+      if (bookCard) {
+        bookCard.classList.remove('filled', 'error-slot');
+      }
+    }
+
+    populateManualBookSelect();
+
+    // Combined Readiness Banner & Approve Button
+    const count = (scannedStudent ? 1 : 0) + (scannedBook ? 1 : 0);
+    const blocker = studentBlocker || bookBlocker;
+
+    if (refEl) {
+      refEl.textContent = count > 0 ? generatePendingRef() : 'REF: PENDING';
+    }
+
+    if (banner) {
+      banner.classList.remove('waiting', 'partial', 'ready', 'blocked');
+    }
+
+    if (count === 0) {
+      if (banner) banner.classList.add('waiting');
+      if (stepPill) stepPill.textContent = '0 / 2 Scanned';
+      if (statusMsg) statusMsg.textContent = 'Scan a Student QR Pass and a Book QR Label (in any order).';
+      if (approveBtn) {
+        approveBtn.disabled = true;
+        approveBtn.textContent = 'Scan Student & Book QR to Checkout';
+      }
+    } else if (count === 1) {
+      if (banner) banner.classList.add(blocker ? 'blocked' : 'partial');
+      if (stepPill) stepPill.textContent = '1 / 2 Scanned';
+      if (statusMsg) {
+        statusMsg.textContent = blocker
+          ? blocker
+          : (scannedStudent
+            ? 'Student verified! Now scan the Book QR Label to complete checkout.'
+            : 'Book verified! Now scan the Student QR Pass to complete checkout.');
+      }
+      if (approveBtn) {
+        approveBtn.disabled = true;
+        approveBtn.textContent = scannedStudent ? 'Waiting for Book QR Scan...' : 'Waiting for Student QR Scan...';
+      }
+    } else {
+      if (blocker) {
+        if (banner) banner.classList.add('blocked');
+        if (stepPill) stepPill.textContent = 'Checkout Blocked';
+        if (statusMsg) statusMsg.textContent = blocker;
+        if (approveBtn) {
+          approveBtn.disabled = true;
+          approveBtn.textContent = 'Checkout Blocked — Resolve Issue';
+        }
+      } else {
+        if (banner) banner.classList.add('ready');
+        if (stepPill) stepPill.textContent = '2 / 2 Ready';
+        if (statusMsg) statusMsg.textContent = 'Student & Book QR Combined — Ready for Checkout!';
+        if (approveBtn) {
+          approveBtn.disabled = false;
+          approveBtn.textContent = 'Approve & Complete Borrowing';
+        }
+      }
+    }
+  }
+
+  function renderReturnMatches(matches, scannedLabel) {
+    const engine = window.CvsuCirculationEngine;
+    const emptyEl = document.getElementById('returnEmptyState');
+    const listEl = document.getElementById('returnMatchList');
+    const msgEl = document.getElementById('returnStatusMessage');
+    const bannerEl = document.getElementById('returnScanBanner');
+    const simDateInput = document.getElementById('simReturnDate');
+    const assessmentDate = (simDateInput && simDateInput.value) ? simDateInput.value : (engine ? engine.toYmd(new Date()) : new Date().toISOString().split('T')[0]);
+
+    if (!listEl || !emptyEl) return;
+
+    if (!matches || matches.length === 0) {
+      listEl.style.display = 'none';
+      listEl.innerHTML = '';
+      emptyEl.style.display = 'block';
+      if (bannerEl) {
+        bannerEl.classList.remove('ready', 'waiting');
+        bannerEl.classList.add('blocked');
+      }
+      if (msgEl) msgEl.textContent = `No active borrowed loan found for ${scannedLabel}.`;
+      return;
+    }
+
+    emptyEl.style.display = 'none';
+    listEl.style.display = 'flex';
+    if (bannerEl) {
+      bannerEl.classList.remove('waiting', 'blocked');
+      bannerEl.classList.add('ready');
+    }
+    if (msgEl) msgEl.textContent = `Found ${matches.length} active loan${matches.length > 1 ? 's' : ''} for ${scannedLabel}. Select condition and confirm return.`;
+
+    listEl.innerHTML = matches.map(loan => {
+      const calc = engine ? engine.calculateOverdueFine(loan.dueDate, assessmentDate) : { isOverdue: false, overdueDays: 0, skippedDays: 0, fineAmount: 0 };
+      const fineStyle = calc.fineAmount > 0 ? 'color:#dc2626;font-weight:700;' : 'color:#16a34a;font-weight:700;';
+      return `
+        <div class="return-match-card">
+          <div class="return-match-top">
+            <strong>${escReceiptHtml(loan.bookTitle)}</strong>
+            <code>${escReceiptHtml(loan.ref)}</code>
+          </div>
+          <div style="font-size:12.5px;color:#334155;line-height:1.5;">
+            <div>Borrower: <strong>${escReceiptHtml(loan.studentName)}</strong> (${escReceiptHtml(loan.studentNo)})</div>
+            <div>Due Date: <strong>${escReceiptHtml(loan.dueDate)}</strong> &bull; Live Fine: <span style="${fineStyle}">₱${calc.fineAmount.toFixed(2)}</span> (${calc.overdueDays} chargeable day(s))</div>
+          </div>
+          <div class="return-match-actions">
+            <select class="picker-select quick-return-cond" data-ref="${escReceiptHtml(loan.ref)}" style="width:auto;">
+              <option value="good">Condition: Good</option>
+              <option value="damaged">Condition: Damaged</option>
+              <option value="lost">Condition: Lost</option>
+            </select>
+            <button type="button" class="btn-approve-borrow btn-quick-return" data-ref="${escReceiptHtml(loan.ref)}" style="flex:0 0 auto;padding:8px 14px;font-size:12.5px;">
+              Confirm Return Check-In
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    listEl.querySelectorAll('.btn-quick-return').forEach(btn => {
+      btn.addEventListener('click', async function () {
+        if (!engine) return;
+        const ref = this.getAttribute('data-ref');
+        const condSel = listEl.querySelector(`.quick-return-cond[data-ref="${ref}"]`);
+        const condition = condSel ? condSel.value : 'good';
+        const res = await engine.returnRemote(ref, assessmentDate, condition);
+        if (res.ok) {
+          const fineCalc = res.fineCalculation || {};
+          const fineAmt = Number(fineCalc.fineAmount ?? fineCalc.fine_amount ?? 0);
+          const logs = getScanLogs();
+          logs.push({
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + new Date().toLocaleDateString(),
+            studentNo: res.loan.studentNo || res.loan.student_number,
+            name: res.loan.studentName || res.loan.student_name,
+            course: res.loan.course || 'CvSU Student',
+            book: res.loan.bookTitle || res.loan.book_title,
+            ref: res.loan.ref || res.loan.transaction_code,
+            status: fineAmt > 0 ? `RETURNED (₱${fineAmt})` : 'RETURNED'
+          });
+          saveScanLogs(logs);
+          renderScanLogsTable();
+          showLastTransactionReceipt({
+            type: 'RETURN RECEIPT',
+            ref: res.loan.ref || res.loan.transaction_code || ref,
+            student: `${res.loan.studentName || res.loan.student_name || 'Borrower'} (${res.loan.studentNo || res.loan.student_number || 'N/A'})`,
+            book: res.loan.bookTitle || res.loan.book_title || ref,
+            extra: `Condition: ${condition.toUpperCase()} | Returned: ${assessmentDate} | Fine: ₱${fineAmt.toFixed(2)}`,
+            timestamp: new Date().toLocaleString()
+          });
+          renderSmartCirculationDesk();
+          renderCombinedCheckoutUI();
+          listEl.style.display = 'none';
+          listEl.innerHTML = '';
+          emptyEl.style.display = 'block';
+          if (msgEl) msgEl.textContent = 'Return completed! Scan another Book or Student QR.';
+          showToast(res.message, fineAmt > 0 ? 'error' : 'success');
+        } else {
+          showToast(res.message, 'error');
+        }
+      });
+    });
+  }
+
+  function handleReturnModeScan(classified) {
+    const engine = window.CvsuCirculationEngine;
+    if (!engine) return;
+    const activeLoans = engine.getLoans().filter(l => l.status === 'borrowed' || l.status === 'overdue');
+
+    if (classified.kind === 'book' && classified.book) {
+      const code = String(classified.book.bookCode || '').toLowerCase();
+      const matches = activeLoans.filter(l => String(l.bookCode || '').toLowerCase() === code);
+      renderReturnMatches(matches, `${classified.book.title} (${classified.book.bookCode})`);
+      showToast(matches.length > 0 ? `Active loan found for "${classified.book.title}".` : `No active loan found for ${classified.book.bookCode}.`, matches.length > 0 ? 'success' : 'error');
+      return;
+    }
+
+    if (classified.kind === 'student' && classified.student) {
+      const stuNo = String(classified.student.studentNo || '');
+      const matches = activeLoans.filter(l => String(l.studentNo || '') === stuNo);
+      renderReturnMatches(matches, `${classified.student.name} (${stuNo})`);
+      showToast(matches.length > 0 ? `Found ${matches.length} active loan(s) for ${classified.student.name}.` : `${classified.student.name} has no active borrowed books.`, matches.length > 0 ? 'success' : 'info');
+      return;
+    }
+
+    if (classified.kind === 'combined') {
+      const code = String(classified.book?.bookCode || '').toLowerCase();
+      const stuNo = String(classified.student?.studentNo || '');
+      const matches = activeLoans.filter(l => (code && String(l.bookCode || '').toLowerCase() === code) || (stuNo && String(l.studentNo || '') === stuNo));
+      renderReturnMatches(matches, `${classified.student?.name || ''} / ${classified.book?.title || ''}`);
+      return;
+    }
+
+    showToast('Unrecognized QR code. Scan a Book QR Label or Student QR Pass.', 'error');
+  }
+
+  // Handle Successfully Scanned QR Code (Dual-QR Combined Flow)
   function handleScannedCode(rawPayload) {
     if (!rawPayload) return;
     if (rawPayload === lastScannedPayload) return; // Prevent duplicate rapid scans
 
     lastScannedPayload = rawPayload;
-    setTimeout(() => { lastScannedPayload = null; }, 2500); // Reset after 2.5s
+    setTimeout(() => { lastScannedPayload = null; }, 2200);
 
-    // 1. Play library scanner beep
     playScannerBeep();
 
-    // 2. Parse data
-    const parsed = parseQrPayload(rawPayload);
-    currentDecodedData = parsed;
-
-    // 3. Visual Feedback
     const viewportBox = document.getElementById('viewportBox');
     if (viewportBox) {
       viewportBox.style.boxShadow = '0 0 0 4px #00ff88';
-      setTimeout(() => { viewportBox.style.boxShadow = ''; }, 600);
+      setTimeout(() => { viewportBox.style.boxShadow = ''; }, 550);
     }
 
-    // 4. Update UI
-    const emptyState = document.getElementById('scannerEmptyState');
-    const resultBox = document.getElementById('scannerResultBox');
-    if (emptyState) emptyState.style.display = 'none';
-    if (resultBox) {
-      resultBox.classList.add('active');
-      resultBox.classList.add('success-flash');
-      setTimeout(() => resultBox.classList.remove('success-flash'), 800);
+    const classified = classifyAndParseQr(rawPayload);
+
+    if (deskMode === 'return') {
+      handleReturnModeScan(classified);
+      return;
     }
 
-    const resRefCode = document.getElementById('resRefCode');
-    const resStudentName = document.getElementById('resStudentName');
-    const resStudentNo = document.getElementById('resStudentNo');
-    const resCourse = document.getElementById('resCourse');
-    const resMobile = document.getElementById('resMobile');
-    const resBookTitle = document.getElementById('resBookTitle');
-    const resCallNo = document.getElementById('resCallNo');
-    const resDueDate = document.getElementById('resDueDate');
-    const resLoanDurationLabel = document.getElementById('resLoanDurationLabel');
-    const resActiveQuota = document.getElementById('resActiveQuota');
-
-    if (resRefCode) resRefCode.textContent = parsed.ref;
-    if (resStudentName) resStudentName.textContent = parsed.name;
-    if (resStudentNo) resStudentNo.textContent = parsed.studentNo;
-    if (resCourse) resCourse.textContent = parsed.course;
-    if (resMobile) resMobile.textContent = parsed.mobile;
-    if (resBookTitle) resBookTitle.textContent = parsed.book;
-    if (resCallNo) resCallNo.textContent = parsed.callNo;
-    if (resDueDate) resDueDate.textContent = parsed.dueDate;
-    if (resLoanDurationLabel) {
-      const labels = { '1_day': '1 Day', '2_days': '2 Days', '3_days': '3 Days', 'overnight': 'Overnight (10:00 AM)' };
-      resLoanDurationLabel.textContent = labels[parsed.loanType] || '3 Days';
+    if (classified.kind === 'unknown') {
+      showToast('Unrecognized QR or code. Scan a registered Student QR Pass or Book QR Label.', 'error');
+      return;
     }
 
-    const pickerWrap = document.getElementById('resBookPickerWrap');
-    const bookSel = document.getElementById('resBookSelect');
-    const loanSel = document.getElementById('resLoanTypeSelect');
-    if (pickerWrap && bookSel && window.CvsuCirculationEngine) {
-      if (parsed.isStudentIdOnly) {
-        const catalog = window.CvsuCirculationEngine.getCatalog();
-        bookSel.innerHTML = catalog.map(b => {
-          const avail = Number(b.available_copies || 0);
-          const roomTag = Number(b.is_room_use_only) === 1 ? ' [Room Use]' : '';
-          return `<option value="${b.book_code}" data-title="${b.title}" data-call="${b.call_number}" data-room="${b.is_room_use_only}" ${avail <= 0 ? 'disabled' : ''}>${b.book_code} — ${b.title} (${avail} avail)${roomTag}</option>`;
-        }).join('');
-        const firstEnabled = Array.from(bookSel.options).find(o => !o.disabled);
-        if (firstEnabled) bookSel.value = firstEnabled.value;
+    if (classified.kind === 'student') {
+      scannedStudent = classified.student;
+      renderCombinedCheckoutUI();
+      showToast(
+        scannedBook
+          ? `Student verified: ${scannedStudent.name}. Combined with "${scannedBook.title}"!`
+          : `Student QR verified: ${scannedStudent.name} (${scannedStudent.studentNo}). Now scan the Book QR.`,
+        'success'
+      );
+      return;
+    }
 
-        const syncPickerToDecoded = () => {
-          const opt = bookSel.options[bookSel.selectedIndex];
-          const lt = loanSel ? loanSel.value : '3_days';
-          const dueInfo = window.CvsuCirculationEngine.computeDueDate(parsed.borrowDate, lt);
-          if (opt) {
-            parsed.bookCode = opt.value;
-            parsed.book = opt.getAttribute('data-title') || opt.textContent;
-            parsed.callNo = opt.getAttribute('data-call') || 'N/A';
-            parsed.isRoomUseOnly = opt.getAttribute('data-room') === '1';
-          }
-          parsed.loanType = lt;
-          parsed.dueDate = dueInfo.dueDate;
-          if (resBookTitle) resBookTitle.textContent = parsed.book;
-          if (resCallNo) resCallNo.textContent = parsed.callNo;
-          if (resDueDate) resDueDate.textContent = parsed.dueDate;
-          if (resLoanDurationLabel) resLoanDurationLabel.textContent = dueInfo.label;
-        };
-        bookSel.onchange = syncPickerToDecoded;
-        if (loanSel) loanSel.onchange = syncPickerToDecoded;
-        syncPickerToDecoded();
-        pickerWrap.style.display = 'block';
+    if (classified.kind === 'book') {
+      scannedBook = classified.book;
+      renderCombinedCheckoutUI();
+      if (scannedBook.isRoomUseOnly) {
+        showToast(`Special Collection Alert: "${scannedBook.title}" is Room Use Only!`, 'error');
       } else {
-        pickerWrap.style.display = 'none';
+        showToast(
+          scannedStudent
+            ? `Book verified: ${scannedBook.title}. Combined with ${scannedStudent.name}!`
+            : `Book QR verified: ${scannedBook.title} (${scannedBook.bookCode}). Now scan the Student QR Pass.`,
+          'success'
+        );
       }
-    }
-    if (resActiveQuota && window.CvsuCirculationEngine) {
-      const engine = window.CvsuCirculationEngine;
-      const activeCount = engine.getActiveLoansForStudent(parsed.studentNo).length;
-      resActiveQuota.textContent = `Active Quota: ${activeCount} / ${engine.MAX_ACTIVE_BOOKS} Books`;
-      if (activeCount >= engine.MAX_ACTIVE_BOOKS) {
-        resActiveQuota.style.background = '#fee2e2';
-        resActiveQuota.style.color = '#dc2626';
-      } else {
-        resActiveQuota.style.background = '#dcfce7';
-        resActiveQuota.style.color = '#166534';
-      }
+      return;
     }
 
-    if (parsed.isRoomUseOnly) {
-      showToast(`🔒 Special Collection Alert: Room Use Only inside Library!`, 'error');
-    } else if (parsed.isBookOnly) {
-      showToast(`Book QR Read: ${parsed.book} (${parsed.callNo})`, 'success');
-    } else {
-      showToast(`QR Code Read: ${parsed.name} (${parsed.studentNo})`, 'success');
+    if (classified.kind === 'combined') {
+      scannedStudent = classified.student;
+      scannedBook = classified.book;
+      if (classified.ref) pendingRefCode = classified.ref;
+      if (classified.loanType) {
+        const loanSel = document.getElementById('resLoanTypeSelect');
+        if (loanSel) loanSel.value = classified.loanType;
+      }
+      renderCombinedCheckoutUI();
+      showToast(`Combined QR verified: ${scannedStudent.name} + ${scannedBook.title}`, 'success');
     }
   }
 
@@ -890,9 +1259,55 @@
       });
     }
     renderSmartCirculationDesk();
+    renderCombinedCheckoutUI();
+
+    // Desk Mode Switch (Borrow / Checkout vs Return Check-In)
+    const modeBorrowBtn = document.getElementById('modeBorrowBtn');
+    const modeReturnBtn = document.getElementById('modeReturnBtn');
+    const checkoutSlotsPanel = document.getElementById('checkoutSlotsPanel');
+    const returnScanPanel = document.getElementById('returnScanPanel');
+
+    function setDeskMode(mode) {
+      deskMode = mode === 'return' ? 'return' : 'borrow';
+      if (modeBorrowBtn) modeBorrowBtn.classList.toggle('active', deskMode === 'borrow');
+      if (modeReturnBtn) modeReturnBtn.classList.toggle('active', deskMode === 'return');
+      if (checkoutSlotsPanel) checkoutSlotsPanel.style.display = deskMode === 'borrow' ? 'block' : 'none';
+      if (returnScanPanel) returnScanPanel.style.display = deskMode === 'return' ? 'block' : 'none';
+    }
+    if (modeBorrowBtn) modeBorrowBtn.addEventListener('click', () => setDeskMode('borrow'));
+    if (modeReturnBtn) modeReturnBtn.addEventListener('click', () => setDeskMode('return'));
+
+    // Slot Clear Buttons & Manual Book Fallback
+    document.getElementById('clearStudentSlotBtn')?.addEventListener('click', () => {
+      scannedStudent = null;
+      pendingRefCode = null;
+      renderCombinedCheckoutUI();
+      showToast('Student slot cleared.', 'info');
+    });
+    document.getElementById('clearBookSlotBtn')?.addEventListener('click', () => {
+      scannedBook = null;
+      pendingRefCode = null;
+      renderCombinedCheckoutUI();
+      showToast('Book slot cleared.', 'info');
+    });
+    document.getElementById('resBookSelect')?.addEventListener('change', function () {
+      const code = this.value;
+      if (!code) {
+        scannedBook = null;
+      } else {
+        const dbBook = lookupCatalogBook(code, '');
+        if (dbBook) scannedBook = buildBookRecord(dbBook);
+      }
+      renderCombinedCheckoutUI();
+    });
+    document.getElementById('resLoanTypeSelect')?.addEventListener('change', renderCombinedCheckoutUI);
+
     if (window.CvsuCirculationEngine) {
       window.CvsuCirculationEngine.syncFromServer().then(res => {
-        if (res && res.ok) renderSmartCirculationDesk();
+        if (res && res.ok) {
+          renderSmartCirculationDesk();
+          renderCombinedCheckoutUI();
+        }
       });
       if (typeof window.CvsuCirculationEngine.listStudentsRemote === 'function') {
         window.CvsuCirculationEngine.listStudentsRemote().then(sRes => {
@@ -901,10 +1316,28 @@
               const cleanNo = String(st.student_number || '').replace(/[\s-]/g, '');
               if (cleanNo) cachedStudentsMap.set(cleanNo, st);
             });
+            if (scannedStudent) {
+              scannedStudent = buildStudentRecord(scannedStudent);
+              renderCombinedCheckoutUI();
+            }
           }
         });
       }
     }
+
+    // Pre-load Book QR if navigated from Book QR Labels page ("Open Book in Circulation Scanner")
+    try {
+      const handedBookRaw = localStorage.getItem(LATEST_BOOK_SCAN_KEY);
+      if (handedBookRaw) {
+        localStorage.removeItem(LATEST_BOOK_SCAN_KEY);
+        const handed = JSON.parse(handedBookRaw);
+        if (handed && handed.bookCode) {
+          scannedBook = buildBookRecord(handed);
+          renderCombinedCheckoutUI();
+          showToast(`Book QR loaded: ${scannedBook.title}. Scan Student QR Pass to complete checkout.`, 'info');
+        }
+      }
+    } catch (e) {}
 
     // Start / Stop Camera Buttons
     const startCamBtn = document.getElementById('startCamBtn');
@@ -1001,30 +1434,42 @@
       });
     }
 
-    // Approve & Record Borrowing Transaction Button
+    // Approve & Record Combined Student + Book Borrowing Transaction Button
     const approveBtn = document.getElementById('approveBorrowBtn');
     if (approveBtn) {
       approveBtn.addEventListener('click', async function () {
-        if (!currentDecodedData) return;
+        if (!scannedStudent || !scannedBook) {
+          showToast('Please scan BOTH a Student QR Pass and a Book QR Label first.', 'error');
+          return;
+        }
 
-        // Enforce 2-book limit, Room-Use-Only, and Unpaid Fines via Smart Circulation Engine (MySQL + Local)
-        if (window.CvsuCirculationEngine) {
-          const checkoutRes = await window.CvsuCirculationEngine.borrowRemote({
-            studentNo: currentDecodedData.studentNo,
-            studentName: currentDecodedData.name,
-            course: currentDecodedData.course,
-            bookCode: currentDecodedData.bookCode || 'BK-LIB',
-            bookTitle: currentDecodedData.book,
-            callNo: currentDecodedData.callNo,
-            loanType: currentDecodedData.loanType || '3_days',
-            borrowDate: currentDecodedData.borrowDate,
-            dueDate: currentDecodedData.dueDate,
-            ref: currentDecodedData.ref,
-            isRoomUseOnly: Boolean(currentDecodedData.isRoomUseOnly)
+        const engine = window.CvsuCirculationEngine;
+        const loanSel = document.getElementById('resLoanTypeSelect');
+        const loanType = loanSel ? loanSel.value : '3_days';
+        const todayStr = engine ? engine.toYmd(new Date()) : new Date().toISOString().split('T')[0];
+        const dueInfo = engine ? engine.computeDueDate(todayStr, loanType) : { dueDate: todayStr, label: '3-Day Loan' };
+        const refCode = generatePendingRef();
+
+        if (engine) {
+          approveBtn.disabled = true;
+          approveBtn.textContent = 'Processing Checkout...';
+          const checkoutRes = await engine.borrowRemote({
+            studentNo: scannedStudent.studentNo,
+            studentName: scannedStudent.name,
+            course: scannedStudent.course,
+            bookCode: scannedBook.bookCode,
+            bookTitle: scannedBook.title,
+            callNo: scannedBook.callNo,
+            loanType,
+            borrowDate: todayStr,
+            dueDate: dueInfo.dueDate,
+            ref: refCode,
+            isRoomUseOnly: Boolean(scannedBook.isRoomUseOnly)
           });
 
           if (!checkoutRes.ok) {
             showToast(`❌ ${checkoutRes.message}`, 'error');
+            renderCombinedCheckoutUI();
             return;
           }
           renderSmartCirculationDesk();
@@ -1035,11 +1480,11 @@
 
         const newLogEntry = {
           time: timeFormatted,
-          studentNo: currentDecodedData.studentNo,
-          name: currentDecodedData.name,
-          course: currentDecodedData.course,
-          book: currentDecodedData.book,
-          ref: currentDecodedData.ref,
+          studentNo: scannedStudent.studentNo,
+          name: scannedStudent.name,
+          course: scannedStudent.course,
+          book: scannedBook.title,
+          ref: refCode,
           status: 'BORROWED'
         };
 
@@ -1050,37 +1495,33 @@
         renderScanLogsTable();
         showLastTransactionReceipt({
           type: 'BORROW RECEIPT',
-          ref: currentDecodedData.ref || 'BRW-TXN',
-          student: `${currentDecodedData.name} (${currentDecodedData.studentNo})`,
-          book: currentDecodedData.book,
-          extra: `Call No: ${currentDecodedData.callNo || 'N/A'} | Due: ${currentDecodedData.dueDate || 'Per policy'}`,
+          ref: refCode,
+          student: `${scannedStudent.name} (${scannedStudent.studentNo})`,
+          book: `${scannedBook.title} [${scannedBook.bookCode}]`,
+          extra: `Call No: ${scannedBook.callNo || 'N/A'} | Due: ${dueInfo.dueDate} (${dueInfo.label})`,
           timestamp: now.toLocaleString()
         });
-        showToast(`✅ Book Loan Approved for ${currentDecodedData.name}! Transaction logged.`, 'success');
+        showToast(`✅ Checkout Approved: ${scannedStudent.name} borrowed "${scannedBook.title}"!`, 'success');
 
-        // Reset view for next scan
-        setTimeout(() => {
-          const emptyState = document.getElementById('scannerEmptyState');
-          const resultBox = document.getElementById('scannerResultBox');
-          if (resultBox) resultBox.classList.remove('active');
-          if (emptyState) emptyState.style.display = 'block';
-          currentDecodedData = null;
-          lastScannedPayload = null;
-        }, 1200);
+        // Reset both slots for next checkout
+        scannedStudent = null;
+        scannedBook = null;
+        pendingRefCode = null;
+        lastScannedPayload = null;
+        renderCombinedCheckoutUI();
       });
     }
 
-    // Scan Next QR Button
+    // Reset Both Slots Button
     const scanNextBtn = document.getElementById('scanNextBtn');
     if (scanNextBtn) {
       scanNextBtn.addEventListener('click', function () {
-        const emptyState = document.getElementById('scannerEmptyState');
-        const resultBox = document.getElementById('scannerResultBox');
-        if (resultBox) resultBox.classList.remove('active');
-        if (emptyState) emptyState.style.display = 'block';
-        currentDecodedData = null;
+        scannedStudent = null;
+        scannedBook = null;
+        pendingRefCode = null;
         lastScannedPayload = null;
-        showToast('Ready for next QR scan.', 'info');
+        renderCombinedCheckoutUI();
+        showToast('Scanner slots reset. Ready for next Student + Book QR scan.', 'info');
       });
     }
 

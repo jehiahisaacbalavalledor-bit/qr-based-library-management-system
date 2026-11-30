@@ -89,9 +89,12 @@
         marcTags: b.marc_tags || '',
         category: b.category,
         location: b.call_number,
+        shelfLocation: b.shelf_location || '',
         totalCopies: Number(b.total_copies),
         availableCopies: Number(b.available_copies),
-        isRoomUseOnly: Number(b.is_room_use_only) === 1
+        isRoomUseOnly: Number(b.is_room_use_only) === 1,
+        status: b.status || 'available',
+        archivedAt: b.archived_at || null
       }));
     }
     try {
@@ -164,20 +167,19 @@
       totalFines += unpaidLedger.reduce((s, f) => s + Number(f.fineAmount || 0), 0);
     }
 
+    const activeCatalogBooks = books.filter(b => b.status !== 'archived');
     const srvStats = engine && typeof engine.getServerStats === 'function' ? engine.getServerStats() : null;
-    const totalAvailCopies = srvStats && typeof srvStats.available_books === 'number'
-      ? srvStats.available_books
-      : books.reduce((s, b) => s + Number(b.availableCopies || 0), 0);
-    const totalRegisteredStudents = srvStats && typeof srvStats.total_students === 'number'
-      ? srvStats.total_students
-      : (Array.isArray(cachedStudents) ? cachedStudents.length : 0);
+    const totalAvailCopies = activeCatalogBooks.reduce((s, b) => s + Number(b.availableCopies || 0), 0);
+    const activeStudentsCount = Array.isArray(cachedStudents)
+      ? cachedStudents.filter(s => s.account_status !== 'archived').length
+      : (srvStats && typeof srvStats.total_students === 'number' ? srvStats.total_students : 0);
 
-    document.getElementById('adminTotalCatalog').textContent = books.length;
+    document.getElementById('adminTotalCatalog').textContent = activeCatalogBooks.length;
     const availEl = document.getElementById('adminAvailableBooks');
     if (availEl) availEl.textContent = totalAvailCopies;
     document.getElementById('adminActiveLoans').textContent = activeLoans.length;
     const stuCntEl = document.getElementById('adminTotalStudents');
-    if (stuCntEl) stuCntEl.textContent = totalRegisteredStudents;
+    if (stuCntEl) stuCntEl.textContent = activeStudentsCount;
     document.getElementById('adminOverdueCount').textContent = overdueCount;
     document.getElementById('adminFinesCollected').textContent = `₱${totalFines.toFixed(2)}`;
 
@@ -211,9 +213,9 @@
       }
     }
 
-    // Populate book select
+    // Populate book select (exclude archived books)
     const sel = document.getElementById('circBookSelect');
-    sel.innerHTML = books.map(b => {
+    sel.innerHTML = activeCatalogBooks.map(b => {
       const roomTag = b.isRoomUseOnly ? ' [Room Use Only]' : '';
       return `<option value="${escHtml(b.id)}" ${b.availableCopies <= 0 ? 'disabled' : ''}>${escHtml(b.id)} — ${escHtml(b.title)} (${Number(b.availableCopies)} available)${roomTag}</option>`;
     }).join('');
@@ -389,27 +391,53 @@
     const bookCatQ = document.getElementById('adminBookCategoryFilter')?.value || '';
     const bookAvailQ = document.getElementById('adminBookAvailFilter')?.value || 'all';
     const filteredBooks = books.filter(b => {
+      const isArchived = b.status === 'archived';
+      if (bookAvailQ === 'archived') {
+        if (!isArchived) return false;
+      } else {
+        if (isArchived) return false;
+      }
       if (bookCatQ && b.category !== bookCatQ) return false;
       if (bookAvailQ === 'available' && (b.availableCopies <= 0 || b.isRoomUseOnly)) return false;
       if (bookAvailQ === 'unavailable' && b.availableCopies > 0) return false;
       if (bookAvailQ === 'room_only' && !b.isRoomUseOnly) return false;
       if (!bookSearchQ) return true;
-      return [b.id, b.accessionNumber, b.isbn, b.title, b.author, b.category, b.location, b.classificationNumber]
+      return [b.id, b.accessionNumber, b.isbn, b.title, b.author, b.publisher, b.publicationYear, b.category, b.location, b.shelfLocation, b.classificationNumber]
         .some(val => String(val || '').toLowerCase().includes(bookSearchQ));
     });
+
+    const bookCountBadge = document.getElementById('adminBookCountBadge');
+    const poolSize = bookAvailQ === 'archived'
+      ? books.filter(b => b.status === 'archived').length
+      : activeCatalogBooks.length;
+    if (bookCountBadge) {
+      bookCountBadge.textContent = (bookSearchQ || bookCatQ || bookAvailQ !== 'all')
+        ? `Showing ${filteredBooks.length} of ${poolSize}`
+        : `${poolSize} ${poolSize === 1 ? 'book' : 'books'}`;
+    }
+    const clearSearchBtn = document.getElementById('clearBookSearchBtn');
+    if (clearSearchBtn) {
+      clearSearchBtn.style.display = (bookSearchQ || bookCatQ || bookAvailQ !== 'all') ? 'inline-flex' : 'none';
+    }
 
     const booksTbody = document.getElementById('adminBooksTbody');
     if (filteredBooks.length === 0) {
       booksTbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#94a3b8;padding:18px;">No books match the current search/filter.</td></tr>';
     } else {
       booksTbody.innerHTML = filteredBooks.map(b => {
-        const availStatusBadge = b.isRoomUseOnly
-          ? '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#b45309;background:#fef3c7;padding:2px 6px;border-radius:6px;">Room Use</span>'
-          : (b.availableCopies > 0
-            ? '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#166534;background:#dcfce7;padding:2px 6px;border-radius:6px;">Available</span>'
-            : '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#dc2626;background:#fee2e2;padding:2px 6px;border-radius:6px;">Checked Out</span>');
+        const isArchived = b.status === 'archived';
+        const availStatusBadge = isArchived
+          ? '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#475569;background:#e2e8f0;padding:2px 6px;border-radius:6px;">Archived</span>'
+          : (b.isRoomUseOnly
+            ? '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#b45309;background:#fef3c7;padding:2px 6px;border-radius:6px;">Room Use</span>'
+            : (b.availableCopies > 0
+              ? '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#166534;background:#dcfce7;padding:2px 6px;border-radius:6px;">Available</span>'
+              : '<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#dc2626;background:#fee2e2;padding:2px 6px;border-radius:6px;">Checked Out</span>'));
+        const shelfHtml = b.shelfLocation
+          ? `<div style="font-size:11px;color:#0f766e;font-weight:600;">Shelf: ${escHtml(b.shelfLocation)}</div>`
+          : '';
         return `
-          <tr>
+          <tr style="${isArchived ? 'opacity:0.75;' : ''}">
             <td>
               <strong style="font-family: monospace;">${escHtml(b.id)}</strong>
               <div style="font-size:11px;color:#64748b;font-family:monospace;">${escHtml(b.accessionNumber)}</div>
@@ -420,6 +448,7 @@
             <td><span class="badge-status badge-borrowed">${escHtml(b.category)}</span></td>
             <td>
               <div>${escHtml(b.location)}</div>
+              ${shelfHtml}
               <div style="font-size:11px;color:#64748b;">Class: ${escHtml(b.classificationNumber)}</div>
             </td>
             <td>
@@ -428,15 +457,25 @@
             </td>
             <td>
               <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                <button type="button" class="btn-tbl-sm btn-book-qr" data-code="${escHtml(b.id)}" style="color:#00875a;border-color:#a7f3d0;background:#ecfdf5;">QR Label</button>
                 <button type="button" class="btn-tbl-sm btn-view-copies" data-code="${escHtml(b.id)}" style="color:#0284c7;border-color:#bae6fd;">Copies</button>
                 <button type="button" class="btn-tbl-sm btn-edit-book" data-code="${escHtml(b.id)}">Edit</button>
-                <button type="button" class="btn-tbl-sm btn-delete-book" data-code="${escHtml(b.id)}" style="color:#dc2626;border-color:#fecaca;">Delete</button>
+                ${isArchived
+                  ? `<button type="button" class="btn-tbl-sm btn-archive-book" data-code="${escHtml(b.id)}" data-action="restore" style="color:#16a34a;border-color:#86efac;background:#f0fdf4;">Restore</button>`
+                  : `<button type="button" class="btn-tbl-sm btn-archive-book" data-code="${escHtml(b.id)}" data-action="archive" style="color:#b45309;border-color:#fde68a;background:#fffbeb;">Archive</button>`}
               </div>
             </td>
           </tr>
         `;
       }).join('');
     }
+
+    booksTbody.querySelectorAll('.btn-book-qr').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const b = books.find(x => x.id === this.getAttribute('data-code'));
+        if (b) openBookQrModal(b);
+      });
+    });
 
     booksTbody.querySelectorAll('.btn-view-copies').forEach(btn => {
       btn.addEventListener('click', function() {
@@ -461,6 +500,8 @@
         document.getElementById('editBookYear').value = b.publicationYear || '';
         document.getElementById('editBookCategory').value = b.category;
         document.getElementById('editBookCallNo').value = b.location;
+        const shelfEl = document.getElementById('editBookShelfLocation');
+        if (shelfEl) shelfEl.value = b.shelfLocation || '';
         document.getElementById('editBookCopies').value = b.totalCopies;
         document.getElementById('editBookRoomUse').checked = Boolean(b.isRoomUseOnly);
         const defaultMarc = JSON.stringify({
@@ -477,18 +518,22 @@
       });
     });
 
-    booksTbody.querySelectorAll('.btn-delete-book').forEach(btn => {
+    booksTbody.querySelectorAll('.btn-archive-book').forEach(btn => {
       btn.addEventListener('click', async function() {
         const code = this.getAttribute('data-code');
+        const action = this.getAttribute('data-action') || 'archive';
+        const isRestore = action === 'restore';
         const confirmed = await askConfirmation(
-          'Delete Book',
-          `Delete book ${code} from the catalog? This cannot be undone.`,
-          'Delete Book'
+          isRestore ? 'Restore Book' : 'Archive Book',
+          isRestore
+            ? `Restore book ${code} back to the active library catalog?`
+            : `Move book ${code} to the archive? Its historical borrowing records will be preserved.`,
+          isRestore ? 'Restore Book' : 'Archive Book'
         );
         if (!confirmed) return;
         const engine = window.CvsuCirculationEngine;
         if (engine && engine.API_BASE) {
-          const res = await engine.deleteBookRemote(code);
+          const res = await engine.archiveBookRemote(code, action);
           showToast(res.message, res.ok ? 'success' : 'error');
           if (res.ok) render();
         }
@@ -528,15 +573,166 @@
     }
   });
 
-  // Add book modal handlers
+  // Random unique Book QR Code & Accession helpers
+  function generateRandomBookCode() {
+    const year = new Date().getFullYear();
+    let hex = '';
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(3);
+      window.crypto.getRandomValues(bytes);
+      hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    } else {
+      hex = Math.floor(0x100000 + Math.random() * 0xEFFFFF).toString(16).toUpperCase();
+    }
+    return `BK-${year}-${hex}`;
+  }
+
+  function generateRandomAccessionNo() {
+    const year = new Date().getFullYear();
+    const num = Math.floor(10000 + Math.random() * 90000);
+    return `ACC-${year}-${num}`;
+  }
+
+  // Book QR Preview & Print Modal
+  let activeQrModalBook = null;
+  const bookQrModal = document.getElementById('bookQrPreviewModal');
+
+  function openBookQrModal(book) {
+    if (!book || !bookQrModal) return;
+    activeQrModalBook = book;
+
+    const code = book.id || book.book_code || '';
+    const acc = book.accessionNumber || book.accession_number || 'N/A';
+    const callNo = book.location || book.call_number || 'N/A';
+    const title = book.title || 'Untitled Book';
+    const author = book.author || 'Unknown Author';
+    const isRoomOnly = Boolean(book.isRoomUseOnly || Number(book.is_room_use_only) === 1);
+
+    const codeEl = document.getElementById('qrModalBookCode');
+    const accEl = document.getElementById('qrModalAccession');
+    const callEl = document.getElementById('qrModalCallNo');
+    const titleEl = document.getElementById('qrModalTitle');
+    const authorEl = document.getElementById('qrModalAuthor');
+    const badgeEl = document.getElementById('qrModalTypeBadge');
+    const sheetLink = document.getElementById('openInQrSheetLink');
+    const qrBox = document.getElementById('adminBookQrCanvasBox');
+
+    if (codeEl) codeEl.textContent = code;
+    if (accEl) accEl.textContent = acc;
+    if (callEl) callEl.textContent = callNo;
+    if (titleEl) titleEl.textContent = title;
+    if (authorEl) authorEl.textContent = author;
+    if (badgeEl) {
+      badgeEl.textContent = isRoomOnly ? 'ROOM USE ONLY' : 'CIRCULATING';
+      badgeEl.style.background = isRoomOnly ? '#fef08a' : '#dcfce7';
+      badgeEl.style.color = isRoomOnly ? '#854d0e' : '#166534';
+    }
+    if (sheetLink) {
+      sheetLink.href = `pages/books/books-qr.html?code=${encodeURIComponent(code)}`;
+    }
+
+    if (qrBox && typeof QRCode !== 'undefined') {
+      const payload = {
+        type: 'CVSU_BOOK_QR',
+        bookCode: code,
+        callNo: callNo,
+        acc: acc,
+        title: title.substring(0, 36),
+        roomOnly: isRoomOnly ? 1 : 0
+      };
+      qrBox.innerHTML = '';
+      try {
+        new QRCode(qrBox, {
+          text: JSON.stringify(payload),
+          width: 164,
+          height: 164,
+          correctLevel: 1,
+          colorDark: '#00875a',
+          colorLight: '#ffffff'
+        });
+      } catch (qrErr) {
+        qrBox.innerHTML = '';
+        new QRCode(qrBox, {
+          text: `CVSU:${code}|${callNo}|${acc}`,
+          width: 164,
+          height: 164,
+          correctLevel: 1,
+          colorDark: '#00875a',
+          colorLight: '#ffffff'
+        });
+      }
+    }
+
+    bookQrModal.classList.add('active');
+  }
+
+  document.getElementById('closeBookQrModalBtn')?.addEventListener('click', () => bookQrModal?.classList.remove('active'));
+  document.getElementById('closeBookQrFooterBtn')?.addEventListener('click', () => bookQrModal?.classList.remove('active'));
+  bookQrModal?.addEventListener('click', (e) => {
+    if (e.target === bookQrModal) bookQrModal.classList.remove('active');
+  });
+
+  document.getElementById('printAdminBookQrBtn')?.addEventListener('click', function() {
+    if (!activeQrModalBook) return;
+    const qrBox = document.getElementById('adminBookQrCanvasBox');
+    const canvas = qrBox?.querySelector('canvas');
+    const qrSrc = canvas ? canvas.toDataURL('image/png') : (qrBox?.querySelector('img')?.src || '');
+    const code = activeQrModalBook.id || activeQrModalBook.book_code || '';
+    const acc = activeQrModalBook.accessionNumber || activeQrModalBook.accession_number || 'N/A';
+    const callNo = activeQrModalBook.location || activeQrModalBook.call_number || 'N/A';
+    const title = activeQrModalBook.title || 'Untitled Book';
+    const author = activeQrModalBook.author || 'Unknown Author';
+    const isRoomOnly = Boolean(activeQrModalBook.isRoomUseOnly || Number(activeQrModalBook.is_room_use_only) === 1);
+
+    const win = window.open('', '_blank', 'width=420,height=540');
+    if (!win) {
+      showToast('Allow popups to print the Book QR Label.', 'error');
+      return;
+    }
+    win.document.write(`<!DOCTYPE html><html><head><title>Book QR Label - ${escHtml(code)}</title></head><body style="font-family:Arial,sans-serif;padding:24px;display:flex;justify-content:center;color:#0f172a;">
+      <div style="width:270px;border:2px solid #00875a;border-radius:10px;padding:16px;text-align:center;">
+        <div style="border-bottom:2px solid #00875a;padding-bottom:6px;margin-bottom:12px;">
+          <div style="font-size:13px;font-weight:800;color:#00875a;">CAVITE STATE UNIVERSITY</div>
+          <div style="font-size:10px;color:#475569;">Imus Campus Library &bull; Book Identification QR</div>
+        </div>
+        ${qrSrc ? `<img src="${qrSrc}" alt="QR ${escHtml(code)}" style="width:164px;height:164px;display:block;margin:0 auto 12px;">` : ''}
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:10px;text-align:left;font-size:11.5px;line-height:1.5;">
+          <div><strong>BOOK QR ID:</strong> <span style="font-family:monospace;">${escHtml(code)}</span></div>
+          <div><strong>ACCESSION #:</strong> <span style="font-family:monospace;">${escHtml(acc)}</span></div>
+          <div><strong>CALL NUMBER:</strong> <span style="font-family:monospace;color:#00875a;font-weight:700;">${escHtml(callNo)}</span></div>
+          <div style="font-weight:700;margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;">${escHtml(title)}</div>
+          <div style="font-size:10.5px;color:#475569;margin-top:4px;">${escHtml(author)} &bull; <strong>${isRoomOnly ? 'ROOM USE ONLY' : 'CIRCULATING'}</strong></div>
+        </div>
+      </div>
+      <script>window.onload = function(){ window.print(); };<\/script>
+    </body></html>`);
+    win.document.close();
+  });
+
+  // Add book modal handlers (with auto-generated random Book QR Code)
   const modal = document.getElementById('addBookModal');
-  document.getElementById('openAddBookBtn').addEventListener('click', () => modal.classList.add('active'));
+  function prefillRandomBookIds() {
+    const codeInput = document.getElementById('newBookCode');
+    const accInput = document.getElementById('newBookAccession');
+    if (codeInput) codeInput.value = generateRandomBookCode();
+    if (accInput && !accInput.value.trim()) accInput.value = generateRandomAccessionNo();
+  }
+  document.getElementById('openAddBookBtn').addEventListener('click', () => {
+    const form = document.getElementById('addBookForm');
+    if (form) form.reset();
+    prefillRandomBookIds();
+    modal.classList.add('active');
+  });
+  document.getElementById('regenBookCodeBtn')?.addEventListener('click', () => {
+    const codeInput = document.getElementById('newBookCode');
+    if (codeInput) codeInput.value = generateRandomBookCode();
+  });
   document.getElementById('closeAddBookBtn').addEventListener('click', () => modal.classList.remove('active'));
   document.getElementById('cancelAddBookBtn').addEventListener('click', () => modal.classList.remove('active'));
 
   document.getElementById('addBookForm').addEventListener('submit', async function(e) {
     e.preventDefault();
-    const code = document.getElementById('newBookCode').value.trim();
+    const code = document.getElementById('newBookCode').value.trim() || generateRandomBookCode();
     const accessionNumber = document.getElementById('newBookAccession')?.value.trim() || '';
     const classification = document.getElementById('newBookClassification')?.value.trim() || '005.1';
     const isbn = document.getElementById('newBookIsbn').value.trim();
@@ -546,6 +742,7 @@
     const pubYear = document.getElementById('newBookYear').value.trim();
     const cat = document.getElementById('newBookCategory').value;
     const callNo = document.getElementById('newBookCallNo').value.trim();
+    const shelfLocation = document.getElementById('newBookShelfLocation')?.value.trim() || '';
     const copies = parseInt(document.getElementById('newBookCopies').value, 10) || 1;
     const isRoomUseOnly = document.getElementById('newBookRoomUse').checked;
     const marcTags = document.getElementById('newBookMarcTags')?.value.trim() || '';
@@ -563,15 +760,27 @@
         publicationYear: pubYear,
         category: cat,
         callNumber: callNo || undefined,
+        shelfLocation: shelfLocation || undefined,
         totalCopies: copies,
         isRoomUseOnly: isRoomUseOnly,
         marcTags: marcTags || undefined
       });
       if (res.ok) {
+        await engine.syncFromServer({ includeArchived: true });
         modal.classList.remove('active');
         this.reset();
         showToast(res.message, 'success');
         render();
+        if (res.data) {
+          openBookQrModal({
+            id: res.data.book_code,
+            accessionNumber: res.data.accession_number,
+            location: res.data.call_number,
+            title: res.data.title,
+            author: res.data.author,
+            isRoomUseOnly: Number(res.data.is_room_use_only) === 1
+          });
+        }
         return;
       } else {
         showToast(res.message || 'Could not add book.', 'error');
@@ -580,9 +789,9 @@
     }
 
     const books = getBooksList();
-    books.push({
+    const createdLocal = {
       id: code,
-      accessionNumber: accessionNumber || ('ACC-' + new Date().getFullYear() + '-' + Math.floor(10000 + Math.random() * 90000)),
+      accessionNumber: accessionNumber || generateRandomAccessionNo(),
       classificationNumber: classification,
       isbn: isbn || ('978-' + Math.floor(1000000000 + Math.random() * 9000000000)),
       title: title,
@@ -595,13 +804,15 @@
       availableCopies: copies,
       isRoomUseOnly: isRoomUseOnly,
       marcTags: marcTags
-    });
+    };
+    books.push(createdLocal);
 
     localStorage.setItem(STORAGE_BOOKS_KEY, JSON.stringify(books));
     modal.classList.remove('active');
     this.reset();
-    showToast(`Book "${title}" added to library inventory!`, 'success');
+    showToast(`Book "${title}" registered with QR ${createdLocal.id}!`, 'success');
     render();
+    openBookQrModal(createdLocal);
   });
 
   // Edit Book modal handlers
@@ -623,12 +834,14 @@
       publicationYear: document.getElementById('editBookYear').value.trim(),
       category: document.getElementById('editBookCategory').value.trim(),
       callNumber: document.getElementById('editBookCallNo').value.trim(),
+      shelfLocation: document.getElementById('editBookShelfLocation')?.value.trim() || '',
       totalCopies: parseInt(document.getElementById('editBookCopies').value, 10) || 1,
       isRoomUseOnly: document.getElementById('editBookRoomUse').checked,
       marcTags: document.getElementById('editBookMarcTags').value.trim()
     });
     showToast(res.message, res.ok ? 'success' : 'error');
     if (res.ok) {
+      await engine.syncFromServer({ includeArchived: true });
       editBookModal.classList.remove('active');
       render();
     }
@@ -708,7 +921,11 @@
     const tbody = document.getElementById('adminStudentsTbody');
     if (!tbody) return;
     const q = query.trim().toLowerCase();
+    const statusFilter = document.getElementById('studentStatusFilter')?.value || 'active_all';
     const filtered = cachedStudents.filter(s => {
+      const st = s.account_status || 'active';
+      if (statusFilter === 'active_all' && st === 'archived') return false;
+      if (statusFilter !== 'active_all' && st !== statusFilter) return false;
       if (!q) return true;
       return (
         String(s.student_number || '').toLowerCase().includes(q) ||
@@ -719,14 +936,17 @@
     });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:18px;">No student records found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:18px;">No student records match the current filter.</td></tr>';
       return;
     }
 
     tbody.innerHTML = filtered.map(s => {
-      const statusColor = s.account_status === 'active' ? '#16a34a' : (s.account_status === 'suspended' ? '#dc2626' : '#64748b');
+      const isArchived = s.account_status === 'archived';
+      const statusColor = s.account_status === 'active'
+        ? '#16a34a'
+        : (s.account_status === 'suspended' ? '#dc2626' : '#64748b');
       return `
-        <tr>
+        <tr style="${isArchived ? 'opacity:0.75;' : ''}">
           <td><strong style="font-family:monospace;">${escHtml(s.student_number)}</strong></td>
           <td><strong>${escHtml(s.full_name)}</strong><div style="font-size:11.5px;color:#64748b;">${escHtml(s.campus || 'Imus Campus')}</div></td>
           <td>${escHtml(s.course)}<div style="font-size:11.5px;color:#64748b;">${escHtml(s.year_level)}</div></td>
@@ -737,7 +957,9 @@
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" class="btn-tbl-sm btn-clearance-student" data-sno="${escHtml(s.student_number)}" style="color:#0f766e;border-color:#99f6e4;">Clearance</button>
               <button type="button" class="btn-tbl-sm btn-edit-student" data-sno="${escHtml(s.student_number)}">Edit</button>
-              <button type="button" class="btn-tbl-sm btn-delete-student" data-sno="${escHtml(s.student_number)}" style="color:#dc2626;border-color:#fecaca;">Delete</button>
+              ${isArchived
+                ? `<button type="button" class="btn-tbl-sm btn-archive-student" data-sno="${escHtml(s.student_number)}" data-action="restore" style="color:#16a34a;border-color:#86efac;background:#f0fdf4;">Restore</button>`
+                : `<button type="button" class="btn-tbl-sm btn-archive-student" data-sno="${escHtml(s.student_number)}" data-action="archive" style="color:#b45309;border-color:#fde68a;background:#fffbeb;">Archive</button>`}
             </div>
           </td>
         </tr>
@@ -767,20 +989,27 @@
       });
     });
 
-    tbody.querySelectorAll('.btn-delete-student').forEach(btn => {
+    tbody.querySelectorAll('.btn-archive-student').forEach(btn => {
       btn.addEventListener('click', async function() {
         const sno = this.getAttribute('data-sno');
+        const action = this.getAttribute('data-action') || 'archive';
+        const isRestore = action === 'restore';
         const confirmed = await askConfirmation(
-          'Delete Student',
-          `Remove student ${sno} from library records? This cannot be undone.`,
-          'Delete Student'
+          isRestore ? 'Restore Student' : 'Archive Student',
+          isRestore
+            ? `Restore student ${sno} back to active library borrowers?`
+            : `Archive student ${sno}? They will not be able to borrow while archived, but all past transaction history will be preserved.`,
+          isRestore ? 'Restore Student' : 'Archive Student'
         );
         if (!confirmed) return;
         const engine = window.CvsuCirculationEngine;
         if (!engine || !engine.API_BASE) return;
-        const res = await engine.deleteStudentRemote(sno);
+        const res = await engine.archiveStudentRemote(sno, action);
         showToast(res.message, res.ok ? 'success' : 'error');
-        if (res.ok) await loadStudents();
+        if (res.ok) {
+          await loadStudents();
+          render();
+        }
       });
     });
   }
@@ -793,6 +1022,10 @@
       cachedStudents = res.data;
       const q = document.getElementById('studentSearchInput')?.value || '';
       renderStudentsTable(q);
+      const stuCntEl = document.getElementById('adminTotalStudents');
+      if (stuCntEl) {
+        stuCntEl.textContent = cachedStudents.filter(s => s.account_status !== 'archived').length;
+      }
     }
   }
 
@@ -802,6 +1035,63 @@
       renderStudentsTable(this.value);
     });
   }
+  const studentStatusFilter = document.getElementById('studentStatusFilter');
+  if (studentStatusFilter) {
+    studentStatusFilter.addEventListener('change', function() {
+      renderStudentsTable(document.getElementById('studentSearchInput')?.value || '');
+    });
+  }
+
+  // Register Student Modal (Librarian)
+  const registerStudentModal = document.getElementById('registerStudentModal');
+  const registerStudentForm = document.getElementById('registerStudentForm');
+  document.getElementById('openRegisterStudentBtn')?.addEventListener('click', () => {
+    if (registerStudentForm) registerStudentForm.reset();
+    registerStudentModal?.classList.add('active');
+  });
+  document.getElementById('closeRegisterStudentBtn')?.addEventListener('click', () => registerStudentModal?.classList.remove('active'));
+  document.getElementById('cancelRegisterStudentBtn')?.addEventListener('click', () => registerStudentModal?.classList.remove('active'));
+  registerStudentModal?.addEventListener('click', (e) => {
+    if (e.target === registerStudentModal) registerStudentModal.classList.remove('active');
+  });
+  registerStudentForm?.addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const engine = window.CvsuCirculationEngine;
+    if (!engine || !engine.API_BASE) {
+      showToast('Registering a student requires an active server connection.', 'error');
+      return;
+    }
+    const submitBtn = document.getElementById('submitRegisterStudentBtn');
+    const origText = submitBtn ? submitBtn.textContent : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Registering...';
+    }
+    try {
+      const res = await engine.createStudentRemote({
+        studentNumber: document.getElementById('regStudentNumber').value.trim(),
+        dateOfBirth: document.getElementById('regStudentDob').value,
+        fullName: document.getElementById('regStudentName').value.trim(),
+        email: document.getElementById('regStudentEmail').value.trim(),
+        mobileNumber: document.getElementById('regStudentMobile').value.trim(),
+        course: document.getElementById('regStudentCourse').value.trim(),
+        yearLevel: document.getElementById('regStudentYear').value,
+        password: document.getElementById('regStudentPassword').value
+      });
+      showToast(res.message, res.ok ? 'success' : 'error');
+      if (res.ok) {
+        registerStudentModal.classList.remove('active');
+        registerStudentForm.reset();
+        await loadStudents();
+        render();
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = origText;
+      }
+    }
+  });
 
   const editStudentModal = document.getElementById('editStudentModal');
   document.getElementById('closeEditStudentBtn').addEventListener('click', () => editStudentModal.classList.remove('active'));
@@ -1063,10 +1353,22 @@
   document.addEventListener('DOMContentLoaded', async function() {
     let isHeadLibrarian = true;
     let verifiedRole = null;
+    let verifiedSession = null;
     if (window.CvsuRouteGuard) {
       const sessionData = await window.CvsuRouteGuard.requireSession('admin', '../index.html', SESSION_ADMIN_KEY);
       if (!sessionData) return;
+      verifiedSession = sessionData;
       verifiedRole = sessionData.role;
+      // Keep cached admin profile fresh with live DB session
+      if (sessionData.full_name || sessionData.email) {
+        const prev = getAdmin();
+        sessionStorage.setItem(SESSION_ADMIN_KEY, JSON.stringify({
+          employeeId: sessionData.employee_id || prev.employeeId,
+          fullName: sessionData.full_name || prev.fullName,
+          email: sessionData.email || prev.email || '',
+          role: sessionData.role || prev.role
+        }));
+      }
       isHeadLibrarian = ['Head Librarian', 'Library Admin', 'Admin', 'System Administrator'].includes(sessionData.role);
       if (!isHeadLibrarian) {
         const bSql = document.getElementById('backupSqlBtn');
@@ -1081,6 +1383,18 @@
         if (staffNav) staffNav.style.display = 'none';
       }
     }
+
+    // Populate Librarian Account Profile form
+    const activeAdmin = getAdmin();
+    const profEmpEl = document.getElementById('adminProfEmpId');
+    const profRoleEl = document.getElementById('adminProfRole');
+    const profNameEl = document.getElementById('adminProfFullName');
+    const profEmailEl = document.getElementById('adminProfEmail');
+    if (profEmpEl) profEmpEl.value = (verifiedSession && verifiedSession.employee_id) || activeAdmin.employeeId || '';
+    if (profRoleEl) profRoleEl.value = (verifiedSession && verifiedSession.role) || activeAdmin.role || '';
+    if (profNameEl) profNameEl.value = (verifiedSession && verifiedSession.full_name) || activeAdmin.fullName || '';
+    if (profEmailEl) profEmailEl.value = (verifiedSession && verifiedSession.email) || activeAdmin.email || '';
+
     render();
     if (verifiedRole) {
       applyRoleLabels(verifiedRole);
@@ -1088,9 +1402,18 @@
     const bookSearchInp = document.getElementById('adminBookSearchInput');
     const bookCatSel = document.getElementById('adminBookCategoryFilter');
     const bookAvailSel = document.getElementById('adminBookAvailFilter');
+    const clearBookSearchBtn = document.getElementById('clearBookSearchBtn');
     if (bookSearchInp) bookSearchInp.addEventListener('input', render);
     if (bookCatSel) bookCatSel.addEventListener('change', render);
     if (bookAvailSel) bookAvailSel.addEventListener('change', render);
+    if (clearBookSearchBtn) {
+      clearBookSearchBtn.addEventListener('click', () => {
+        if (bookSearchInp) bookSearchInp.value = '';
+        if (bookCatSel) bookCatSel.value = '';
+        if (bookAvailSel) bookAvailSel.value = 'all';
+        render();
+      });
+    }
 
     const syncOffBtn = document.getElementById('adminSyncOfflineBtn');
     const runOfflineSync = async () => {
@@ -1113,7 +1436,7 @@
           }
         });
       }
-      window.CvsuCirculationEngine.syncFromServer().then(res => {
+      window.CvsuCirculationEngine.syncFromServer({ includeArchived: true }).then(res => {
         if (res && res.ok) render();
       });
       loadStudents();
@@ -1121,6 +1444,51 @@
     initReportsAndCsv();
     initSystemAdminTools();
     initReservationsAndStaff(isHeadLibrarian);
+    initInventoryAndLogs();
+    initNotificationsAdmin();
+
+    // Librarian Self-Service Profile Update Handler
+    const adminProfileForm = document.getElementById('adminProfileForm');
+    if (adminProfileForm) {
+      adminProfileForm.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const engine = window.CvsuCirculationEngine;
+        if (!engine || !engine.API_BASE) {
+          showToast('Updating profile requires active server connection.', 'error');
+          return;
+        }
+        const fullName = document.getElementById('adminProfFullName')?.value.trim() || '';
+        const email = document.getElementById('adminProfEmail')?.value.trim() || '';
+        const btn = document.getElementById('adminSaveProfileBtn');
+        const origText = btn ? btn.textContent : '';
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Saving...';
+        }
+        try {
+          const res = await engine.updateAdminProfileRemote({ fullName, email });
+          if (!res.ok) {
+            showToast(res.message || 'Could not update profile.', 'error');
+            return;
+          }
+          const updated = res.data || {};
+          const prev = getAdmin();
+          sessionStorage.setItem(SESSION_ADMIN_KEY, JSON.stringify({
+            employeeId: updated.employeeId || prev.employeeId,
+            fullName: updated.fullName || fullName,
+            email: updated.email || email,
+            role: updated.role || prev.role
+          }));
+          render();
+          showToast(res.message || 'Profile updated successfully.', 'success');
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+          }
+        }
+      });
+    }
 
     const adminPwdForm = document.getElementById('adminChangePasswordForm');
     if (adminPwdForm) {
@@ -1676,8 +2044,14 @@
     const typeEl = document.getElementById('reportTypeSelect');
     const dateEl = document.getElementById('reportDateInput');
     const monthEl = document.getElementById('reportMonthInput');
+    const fromEl = document.getElementById('reportFromInput');
+    const toEl = document.getElementById('reportToInput');
+    const studentEl = document.getElementById('reportStudentInput');
     const dateGroup = document.getElementById('reportDateGroup');
     const monthGroup = document.getElementById('reportMonthGroup');
+    const fromGroup = document.getElementById('reportFromGroup');
+    const toGroup = document.getElementById('reportToGroup');
+    const studentGroup = document.getElementById('reportStudentGroup');
     const thead = document.getElementById('reportPreviewThead');
     const tbody = document.getElementById('reportPreviewTbody');
     const metaBanner = document.getElementById('reportMetaBanner');
@@ -1685,8 +2059,11 @@
 
     const now = new Date();
     const todayIso = now.toISOString().slice(0, 10);
+    const monthStartIso = todayIso.slice(0, 7) + '-01';
     dateEl.value = todayIso;
     monthEl.value = todayIso.slice(0, 7);
+    if (fromEl) fromEl.value = monthStartIso;
+    if (toEl) toEl.value = todayIso;
 
     let lastReport = null;
 
@@ -1694,8 +2071,13 @@
       const t = typeEl.value;
       const isMonthly = t === 'monthly_transactions';
       const needsDate = t === 'daily_borrowing' || t === 'daily_return' || t === 'overdue_books';
-      dateGroup.style.display = needsDate ? 'block' : 'none';
-      monthGroup.style.display = isMonthly ? 'block' : 'none';
+      const needsRange = t === 'date_range_transactions' || t === 'borrower_history';
+      const needsStudent = t === 'borrower_history';
+      if (dateGroup) dateGroup.style.display = needsDate ? 'block' : 'none';
+      if (monthGroup) monthGroup.style.display = isMonthly ? 'block' : 'none';
+      if (fromGroup) fromGroup.style.display = needsRange ? 'block' : 'none';
+      if (toGroup) toGroup.style.display = needsRange ? 'block' : 'none';
+      if (studentGroup) studentGroup.style.display = needsStudent ? 'block' : 'none';
     }
     typeEl.addEventListener('change', toggleFilterInputs);
     toggleFilterInputs();
@@ -1773,8 +2155,13 @@
       const params = new URLSearchParams({
         type: typeEl.value,
         date: dateEl.value || todayIso,
-        month: monthEl.value || todayIso.slice(0, 7)
+        month: monthEl.value || todayIso.slice(0, 7),
+        from: (fromEl && fromEl.value) ? fromEl.value : monthStartIso,
+        to: (toEl && toEl.value) ? toEl.value : todayIso
       });
+      if (studentEl && studentEl.value.trim()) {
+        params.set('student', studentEl.value.trim());
+      }
       const res = await fetch(`${engine.API_BASE}reports/generate.php?${params.toString()}`, { credentials: 'same-origin' });
       const json = await res.json();
       if (json.status !== 'success') {
@@ -1904,6 +2291,522 @@
       }
       this.value = '';
     });
+  }
+
+  // =======================================================================
+  // Phase 4: Inventory Monitoring Module & Enhanced Transaction Logs
+  // =======================================================================
+  function initInventoryAndLogs() {
+    const engine = window.CvsuCirculationEngine;
+    if (!engine || !engine.API_BASE) return;
+
+    let lastInventoryData = null;
+    let lastTxnLogs = [];
+
+    function exportSimpleCsv(filename, headers, rows) {
+      const csvEsc = v => {
+        const s = String(v ?? '');
+        return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const lines = [headers.map(csvEsc).join(',')]
+        .concat(rows.map(r => r.map(csvEsc).join(',')));
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function statusBadgeHtml(st) {
+      const map = {
+        available: ['#dcfce7', '#166534', 'AVAILABLE'],
+        borrowed:  ['#dbeafe', '#1d4ed8', 'BORROWED'],
+        returned:  ['#ccfbf1', '#0f766e', 'RETURNED'],
+        overdue:   ['#ffedd5', '#c2410c', 'OVERDUE'],
+        damaged:   ['#fef3c7', '#b45309', 'DAMAGED'],
+        lost:      ['#fee2e2', '#dc2626', 'LOST']
+      };
+      const [bg, fg, label] = map[st] || ['#f1f5f9', '#475569', String(st || 'N/A').toUpperCase()];
+      return `<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;background:${bg};color:${fg};">${label}</span>`;
+    }
+
+    // --- Inventory Monitoring ---
+    const invSearchEl = document.getElementById('invSearchInput');
+    const invStatusEl = document.getElementById('invStatusFilter');
+    const invThead = document.getElementById('adminInventoryThead');
+    const invTbody = document.getElementById('adminInventoryTbody');
+    const invBadge = document.getElementById('invResultBadge');
+
+    async function loadInventoryMonitor() {
+      const statusVal = invStatusEl ? invStatusEl.value : 'all';
+      const qVal = invSearchEl ? invSearchEl.value.trim() : '';
+
+      // Highlight active KPI card
+      document.querySelectorAll('#invKpiGrid .inv-kpi-card').forEach(card => {
+        card.classList.toggle('active-filter', card.getAttribute('data-inv-filter') === statusVal);
+      });
+
+      if (invTbody) {
+        invTbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Loading inventory monitoring data...</td></tr>';
+      }
+
+      try {
+        const params = new URLSearchParams({ status: statusVal });
+        if (qVal) params.set('q', qVal);
+        const res = await fetch(`${engine.API_BASE}books/inventory.php?${params.toString()}`, { credentials: 'same-origin' });
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success' || !json.data) {
+          if (invTbody) invTbody.innerHTML = `<tr><td colspan="8" class="empty-cell">${escHtml(json.message || 'Could not load inventory.')}</td></tr>`;
+          return;
+        }
+        lastInventoryData = json.data;
+        const s = json.data.summary || {};
+
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v ?? 0); };
+        setTxt('invCountAvailable', s.available);
+        setTxt('invCountBorrowed', s.borrowed);
+        setTxt('invCountReturned', s.returned);
+        setTxt('invCountOverdue', s.overdue);
+        setTxt('invCountDamaged', s.damaged);
+        setTxt('invCountLost', s.lost);
+
+        if (statusVal === 'all' || statusVal === 'available') {
+          const rows = json.data.catalog || [];
+          if (invBadge) invBadge.textContent = `${rows.length} title${rows.length === 1 ? '' : 's'}`;
+          if (invThead) {
+            invThead.innerHTML = `<tr>
+              <th>Book &amp; QR Code</th>
+              <th>Shelf / Call #</th>
+              <th>Total</th>
+              <th>Available</th>
+              <th>Borrowed</th>
+              <th>Overdue</th>
+              <th>Damaged / Lost</th>
+              <th>Actions</th>
+            </tr>`;
+          }
+          if (rows.length === 0) {
+            invTbody.innerHTML = '<tr><td colspan="8" class="empty-cell">No books match this inventory filter.</td></tr>';
+            return;
+          }
+          invTbody.innerHTML = rows.map(b => {
+            const availColor = Number(b.available_copies) > 0 ? '#16a34a' : '#dc2626';
+            const dmg = Number(b.damaged_count || 0);
+            const lst = Number(b.lost_count || 0);
+            const ovd = Number(b.overdue_count || 0);
+            return `
+              <tr>
+                <td>
+                  <strong>${escHtml(b.title)}</strong>
+                  <div style="font-size:11px;color:#64748b;font-family:monospace;">${escHtml(b.book_code)} &bull; ${escHtml(b.accession_number || 'N/A')}</div>
+                </td>
+                <td>
+                  <div>${escHtml(b.call_number)}</div>
+                  ${b.shelf_location ? `<div style="font-size:11px;color:#0f766e;font-weight:600;">${escHtml(b.shelf_location)}</div>` : ''}
+                </td>
+                <td><strong>${Number(b.total_copies)}</strong></td>
+                <td><strong style="color:${availColor};">${Number(b.available_copies)}</strong></td>
+                <td>${Number(b.active_borrowed || 0)}</td>
+                <td><strong style="color:${ovd > 0 ? '#dc2626' : '#64748b'};">${ovd}</strong></td>
+                <td>
+                  <span style="color:${dmg > 0 ? '#b45309' : '#64748b'};font-weight:${dmg > 0 ? '700' : '400'};">${dmg} dmg</span> /
+                  <span style="color:${lst > 0 ? '#dc2626' : '#64748b'};font-weight:${lst > 0 ? '700' : '400'};">${lst} lost</span>
+                </td>
+                <td>
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                    <button type="button" class="btn-tbl-sm btn-inv-copies" data-code="${escHtml(b.book_code)}" style="color:#0284c7;border-color:#bae6fd;">Inspect Copies</button>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+
+          invTbody.querySelectorAll('.btn-inv-copies').forEach(btn => {
+            btn.addEventListener('click', () => openBookCopiesModal(btn.getAttribute('data-code')));
+          });
+        } else {
+          const recs = json.data.records || [];
+          if (invBadge) invBadge.textContent = `${recs.length} record${recs.length === 1 ? '' : 's'}`;
+          if (invThead) {
+            invThead.innerHTML = `<tr>
+              <th>Ref / Barcode</th>
+              <th>Book &amp; Shelf</th>
+              <th>Borrower / Source</th>
+              <th>Dates</th>
+              <th>Status</th>
+              <th>Fine / Notes</th>
+              <th>Action</th>
+            </tr>`;
+          }
+          if (recs.length === 0) {
+            invTbody.innerHTML = `<tr><td colspan="7" class="empty-cell">No materials currently marked as <strong>${escHtml(statusVal.toUpperCase())}</strong>.</td></tr>`;
+            return;
+          }
+          invTbody.innerHTML = recs.map(r => {
+            const isCopyRec = r.record_source === 'copy';
+            const datesHtml = isCopyRec
+              ? `<span style="font-size:11.5px;color:#64748b;">Updated: ${escHtml(String(r.actual_return_date || '').slice(0, 10) || '—')}</span>`
+              : `<div style="font-size:11.5px;">Borrowed: ${escHtml(r.borrow_date || '—')}</div>
+                 <div style="font-size:11.5px;">Due: <strong>${escHtml(r.due_date || '—')}</strong>${r.actual_return_date ? ` &bull; Ret: ${escHtml(r.actual_return_date)}` : ''}</div>`;
+            const fineVal = Number(r.live_fine_amount ?? r.fine_amount ?? 0);
+            const noteHtml = [
+              fineVal > 0 ? `<strong style="color:#dc2626;">₱${fineVal.toFixed(2)}</strong>` : '',
+              r.replacement_status === 'pending_replacement' ? '<span style="color:#b45309;font-weight:700;font-size:11px;">Replacement Pending</span>' : '',
+              r.notes ? `<div style="font-size:11px;color:#64748b;">${escHtml(r.notes)}</div>` : ''
+            ].filter(Boolean).join(' ');
+
+            const actionBtn = isCopyRec
+              ? `<button type="button" class="btn-tbl-sm btn-inv-restore-copy" data-copy-id="${Number(r.copy_id)}" style="color:#16a34a;border-color:#86efac;background:#f0fdf4;">Mark Available</button>`
+              : `<button type="button" class="btn-tbl-sm btn-inv-copies" data-code="${escHtml(r.book_code)}" style="color:#0284c7;border-color:#bae6fd;">Inspect Copies</button>`;
+
+            return `
+              <tr>
+                <td><code style="font-weight:700;">${escHtml(r.ref_code)}</code></td>
+                <td>
+                  <strong>${escHtml(r.book_title)}</strong>
+                  <div style="font-size:11px;color:#64748b;">${escHtml(r.book_code)}${r.shelf_location ? ` &bull; ${escHtml(r.shelf_location)}` : ''}</div>
+                </td>
+                <td>
+                  <strong>${escHtml(r.student_name || 'Physical Copy')}</strong>
+                  ${r.student_number ? `<div style="font-size:11px;color:#64748b;font-family:monospace;">${escHtml(r.student_number)}</div>` : ''}
+                </td>
+                <td>${datesHtml}</td>
+                <td>${statusBadgeHtml(statusVal === 'overdue' ? 'overdue' : (r.return_status || statusVal))}</td>
+                <td>${noteHtml || '<span style="color:#94a3b8;">—</span>'}</td>
+                <td>${actionBtn}</td>
+              </tr>
+            `;
+          }).join('');
+
+          invTbody.querySelectorAll('.btn-inv-copies').forEach(btn => {
+            btn.addEventListener('click', () => openBookCopiesModal(btn.getAttribute('data-code')));
+          });
+          invTbody.querySelectorAll('.btn-inv-restore-copy').forEach(btn => {
+            btn.addEventListener('click', async () => {
+              const copyId = Number(btn.getAttribute('data-copy-id'));
+              const r = await fetch(`${engine.API_BASE}books/inventory.php`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ copy_id: copyId, condition_status: 'available', notes: 'Repaired / verified available in Inventory Monitor' })
+              });
+              const j = await r.json();
+              showToast(j.message || 'Copy updated.', j.status === 'success' ? 'success' : 'error');
+              if (j.status === 'success') loadInventoryMonitor();
+            });
+          });
+        }
+      } catch (err) {
+        if (invTbody) invTbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Network error loading inventory.</td></tr>';
+      }
+    }
+
+    document.querySelectorAll('#invKpiGrid .inv-kpi-card').forEach(card => {
+      card.addEventListener('click', function() {
+        const target = this.getAttribute('data-inv-filter') || 'all';
+        if (invStatusEl) {
+          invStatusEl.value = (invStatusEl.value === target) ? 'all' : target;
+        }
+        loadInventoryMonitor();
+      });
+    });
+    invStatusEl?.addEventListener('change', loadInventoryMonitor);
+    invSearchEl?.addEventListener('input', loadInventoryMonitor);
+    document.getElementById('refreshInventoryBtn')?.addEventListener('click', loadInventoryMonitor);
+
+    document.getElementById('exportInventoryCsvBtn')?.addEventListener('click', function() {
+      if (!lastInventoryData) return;
+      const todayIso = engine.toYmd(new Date());
+      const st = lastInventoryData.filter || 'all';
+      if (st === 'all' || st === 'available') {
+        const cols = ['book_code', 'accession_number', 'title', 'author', 'shelf_location', 'call_number', 'total_copies', 'available_copies', 'active_borrowed', 'overdue_count', 'damaged_count', 'lost_count'];
+        const rows = (lastInventoryData.catalog || []).map(b => cols.map(c => b[c] ?? ''));
+        exportSimpleCsv(`cvsu_inventory_${st}_${todayIso}.csv`, cols, rows);
+      } else {
+        const cols = ['ref_code', 'book_code', 'book_title', 'shelf_location', 'student_number', 'student_name', 'borrow_date', 'due_date', 'actual_return_date', 'return_status', 'notes'];
+        const rows = (lastInventoryData.records || []).map(r => cols.map(c => r[c] ?? ''));
+        exportSimpleCsv(`cvsu_inventory_${st}_${todayIso}.csv`, cols, rows);
+      }
+      showToast('Inventory CSV exported.', 'success');
+    });
+
+    // --- Dedicated Transaction Logs ---
+    const logSearchEl = document.getElementById('txnLogSearchInput');
+    const logStatusEl = document.getElementById('txnLogStatusFilter');
+    const logFromEl = document.getElementById('txnLogFromDate');
+    const logToEl = document.getElementById('txnLogToDate');
+    const logTbody = document.getElementById('adminTxnLogsTbody');
+    const logCountBadge = document.getElementById('txnLogsCountBadge');
+
+    async function loadTransactionLogs() {
+      if (!logTbody) return;
+      logTbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Loading transaction logs...</td></tr>';
+      try {
+        const params = new URLSearchParams();
+        if (logSearchEl?.value.trim()) params.set('q', logSearchEl.value.trim());
+        if (logStatusEl?.value && logStatusEl.value !== 'all') params.set('status', logStatusEl.value);
+        if (logFromEl?.value) params.set('from', logFromEl.value);
+        if (logToEl?.value) params.set('to', logToEl.value);
+
+        const res = await fetch(`${engine.API_BASE}circulation/logs.php?${params.toString()}`, { credentials: 'same-origin' });
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success') {
+          logTbody.innerHTML = `<tr><td colspan="8" class="empty-cell">${escHtml(json.message || 'Could not load transaction logs.')}</td></tr>`;
+          return;
+        }
+        lastTxnLogs = json.data || [];
+        if (logCountBadge) {
+          logCountBadge.textContent = `${lastTxnLogs.length} record${lastTxnLogs.length === 1 ? '' : 's'}`;
+        }
+        if (lastTxnLogs.length === 0) {
+          logTbody.innerHTML = '<tr><td colspan="8" class="empty-cell">No transactions match the selected filters.</td></tr>';
+          return;
+        }
+        logTbody.innerHTML = lastTxnLogs.map(t => {
+          const effStatus = t.effective_status || t.return_status;
+          const fineNum = Number(t.effective_fine || 0);
+          const fineHtml = fineNum > 0
+            ? `<strong style="color:#dc2626;">₱${fineNum.toFixed(2)}</strong>${t.payment_status ? `<div style="font-size:10.5px;color:#64748b;text-transform:uppercase;">${escHtml(t.payment_status)}</div>` : ''}`
+            : '<span style="color:#16a34a;">₱0.00</span>';
+          const staffHtml = `<div>Issued: ${escHtml(t.librarian_name || 'Staff')}</div>`
+            + (t.return_librarian_name ? `<div style="font-size:11px;color:#64748b;">Returned: ${escHtml(t.return_librarian_name)}</div>` : '');
+          return `
+            <tr>
+              <td>
+                <code style="font-weight:700;">${escHtml(t.transaction_code)}</code>
+                <div style="font-size:11px;color:#64748b;">${escHtml(t.loan_type)}${Number(t.renewal_count || 0) > 0 ? ` · Renew ×${Number(t.renewal_count)}` : ''}</div>
+              </td>
+              <td>
+                <strong>${escHtml(t.student_name)}</strong>
+                <div style="font-size:11px;color:#64748b;font-family:monospace;">${escHtml(t.student_number)}</div>
+              </td>
+              <td>
+                <strong>${escHtml(t.book_title)}</strong>
+                <div style="font-size:11px;color:#64748b;font-family:monospace;">${escHtml(t.book_code)}</div>
+              </td>
+              <td>
+                <div>${escHtml(t.borrow_date)}</div>
+                <div style="font-size:11px;color:#64748b;">Due: <strong>${escHtml(t.due_date)}</strong></div>
+              </td>
+              <td>${t.actual_return_date ? escHtml(t.actual_return_date) : '<span style="color:#94a3b8;">Not returned</span>'}</td>
+              <td>
+                ${statusBadgeHtml(effStatus)}
+                <div style="font-size:11px;color:#64748b;margin-top:2px;">Cond: ${escHtml(t.book_condition || 'good')}</div>
+              </td>
+              <td>${fineHtml}</td>
+              <td style="font-size:12px;">${staffHtml}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        logTbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Network error loading transaction logs.</td></tr>';
+      }
+    }
+
+    document.getElementById('filterTxnLogsBtn')?.addEventListener('click', loadTransactionLogs);
+    logStatusEl?.addEventListener('change', loadTransactionLogs);
+    logSearchEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); loadTransactionLogs(); } });
+    document.getElementById('resetTxnLogsBtn')?.addEventListener('click', () => {
+      if (logSearchEl) logSearchEl.value = '';
+      if (logStatusEl) logStatusEl.value = 'all';
+      if (logFromEl) logFromEl.value = '';
+      if (logToEl) logToEl.value = '';
+      loadTransactionLogs();
+    });
+
+    document.getElementById('exportTxnLogsCsvBtn')?.addEventListener('click', () => {
+      if (lastTxnLogs.length === 0) {
+        showToast('No transaction logs to export.', 'info');
+        return;
+      }
+      const cols = ['transaction_code', 'student_number', 'student_name', 'book_code', 'book_title', 'loan_type', 'borrow_date', 'due_date', 'actual_return_date', 'effective_status', 'book_condition', 'effective_fine', 'payment_status', 'librarian_name', 'return_librarian_name'];
+      const rows = lastTxnLogs.map(t => cols.map(c => t[c] ?? ''));
+      exportSimpleCsv(`cvsu_transaction_logs_${engine.toYmd(new Date())}.csv`, cols, rows);
+      showToast('Transaction logs CSV exported.', 'success');
+    });
+
+    document.getElementById('printTxnLogsBtn')?.addEventListener('click', () => {
+      if (lastTxnLogs.length === 0) {
+        showToast('No transaction logs to print.', 'info');
+        return;
+      }
+      const win = window.open('', '_blank', 'width=960,height=720');
+      if (!win) { window.print(); return; }
+      const bodyRows = lastTxnLogs.map(t => `
+        <tr>
+          <td>${escHtml(t.transaction_code)}</td>
+          <td>${escHtml(t.student_name)} (${escHtml(t.student_number)})</td>
+          <td>${escHtml(t.book_title)}</td>
+          <td>${escHtml(t.borrow_date)}</td>
+          <td>${escHtml(t.due_date)}</td>
+          <td>${escHtml(t.actual_return_date || '—')}</td>
+          <td>${escHtml(String(t.effective_status || t.return_status).toUpperCase())}</td>
+          <td>₱${Number(t.effective_fine || 0).toFixed(2)}</td>
+          <td>${escHtml(t.librarian_name || 'Staff')}</td>
+        </tr>
+      `).join('');
+      win.document.write(`<!DOCTYPE html><html><head><title>Transaction Logs</title></head><body style="font-family:Arial,sans-serif;padding:24px;">
+        <h2 style="margin:0 0 4px 0;color:#065f46;">Cavite State University - Imus Campus Library</h2>
+        <h3 style="margin:0 0 12px 0;">Official Circulation Transaction Logs (${lastTxnLogs.length} records)</h3>
+        <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:11.5px;">
+          <thead><tr style="background:#f1f5f9;"><th>Txn ID</th><th>Student</th><th>Book</th><th>Borrow Date</th><th>Due Date</th><th>Return Date</th><th>Status</th><th>Fine</th><th>Librarian</th></tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      </body></html>`);
+      win.document.close();
+      win.focus();
+      win.print();
+    });
+
+    // Auto-refresh when switching to Inventory Monitor or Transaction Logs tabs
+    document.querySelectorAll('.admin-nav-btn[data-admin-view="inventory"]').forEach(btn => {
+      btn.addEventListener('click', loadInventoryMonitor);
+    });
+    document.querySelectorAll('.admin-nav-btn[data-admin-view="logs"]').forEach(btn => {
+      btn.addEventListener('click', loadTransactionLogs);
+    });
+
+    // Initial background load
+    loadInventoryMonitor();
+    loadTransactionLogs();
+  }
+
+  // =======================================================================
+  // Phase 5: Admin Notifications & Library Announcements Controller
+  // =======================================================================
+  function initNotificationsAdmin() {
+    const engine = window.CvsuCirculationEngine;
+    if (!engine || !engine.API_BASE) return;
+
+    const annListEl = document.getElementById('adminAnnouncementsList');
+    const sentTbody = document.getElementById('adminSentNotificationsTbody');
+    const summaryPill = document.getElementById('notifAlertSummaryPill');
+
+    async function loadNotificationsAdmin() {
+      try {
+        const res = await fetch(`${engine.API_BASE}notifications/list.php`, { credentials: 'same-origin' });
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success' || !json.data) return;
+
+        const d = json.data;
+        if (summaryPill) {
+          summaryPill.textContent = `${Number(d.overdue_count || 0)} Overdue · ${Number(d.due_soon_count || 0)} Due Soon`;
+        }
+
+        const anns = d.announcements || [];
+        if (annListEl) {
+          if (anns.length === 0) {
+            annListEl.innerHTML = '<div class="empty-cell">No announcements posted yet.</div>';
+          } else {
+            annListEl.innerHTML = anns.map(a => `
+              <div class="admin-ann-item priority-${escHtml(a.priority || 'info')}">
+                <div>
+                  <strong style="font-size:13px;color:#0f172a;">${escHtml(a.title)}</strong>
+                  <div style="font-size:12px;color:#475569;margin-top:3px;line-height:1.45;">${escHtml(a.body)}</div>
+                  <div style="font-size:11px;color:#64748b;margin-top:4px;">${escHtml(String(a.priority || 'info').toUpperCase())} &bull; ${escHtml(a.posted_by || 'Staff')} &bull; ${escHtml(String(a.created_at || '').slice(0, 16))}</div>
+                </div>
+                <button type="button" class="btn-tbl-sm btn-del-ann" data-id="${Number(a.id)}" style="color:#dc2626;border-color:#fecaca;">Remove</button>
+              </div>
+            `).join('');
+
+            annListEl.querySelectorAll('.btn-del-ann').forEach(btn => {
+              btn.addEventListener('click', async () => {
+                const id = Number(btn.getAttribute('data-id'));
+                const r = await fetch(`${engine.API_BASE}notifications/announcements.php`, {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'delete', id })
+                });
+                const j = await r.json();
+                showToast(j.message || 'Announcement removed.', j.status === 'success' ? 'success' : 'error');
+                if (j.status === 'success') loadNotificationsAdmin();
+              });
+            });
+          }
+        }
+
+        const notifs = d.notifications || [];
+        if (sentTbody) {
+          if (notifs.length === 0) {
+            sentTbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No notifications sent yet.</td></tr>';
+          } else {
+            sentTbody.innerHTML = notifs.map(n => `
+              <tr>
+                <td><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#0f766e;">${escHtml(String(n.category || '').replace(/_/g, ' '))}</span></td>
+                <td>
+                  <strong>${escHtml(n.student_name)}</strong>
+                  <div style="font-size:11px;color:#64748b;font-family:monospace;">${escHtml(n.student_number)}</div>
+                </td>
+                <td>
+                  <strong>${escHtml(n.title)}</strong>
+                  <div style="font-size:11.5px;color:#475569;">${escHtml(n.message)}</div>
+                </td>
+                <td>${Number(n.is_read) === 1 ? '<span style="color:#16a34a;font-size:11.5px;font-weight:700;">READ</span>' : '<span style="color:#d97706;font-size:11.5px;font-weight:700;">UNREAD</span>'}</td>
+                <td style="font-size:11.5px;color:#64748b;">${escHtml(String(n.created_at || '').slice(0, 16))}</td>
+              </tr>
+            `).join('');
+          }
+        }
+      } catch (err) {}
+    }
+
+    document.getElementById('postAnnouncementForm')?.addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const title = document.getElementById('annTitleInput')?.value.trim() || '';
+      const priority = document.getElementById('annPrioritySelect')?.value || 'info';
+      const body = document.getElementById('annBodyInput')?.value.trim() || '';
+      const broadcast = Boolean(document.getElementById('annBroadcastCheck')?.checked);
+      const btn = document.getElementById('postAnnouncementBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch(`${engine.API_BASE}notifications/announcements.php`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'create', title, priority, body, broadcast })
+        });
+        const json = await res.json();
+        showToast(json.message || 'Done.', json.status === 'success' ? 'success' : 'error');
+        if (json.status === 'success') {
+          this.reset();
+          const chk = document.getElementById('annBroadcastCheck');
+          if (chk) chk.checked = true;
+          loadNotificationsAdmin();
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    document.getElementById('sendDueAlertsBtn')?.addEventListener('click', async function() {
+      const orig = this.textContent;
+      this.disabled = true;
+      this.textContent = 'Sending Alerts...';
+      try {
+        const res = await fetch(`${engine.API_BASE}notifications/send_due_alerts.php`, {
+          method: 'POST',
+          credentials: 'same-origin'
+        });
+        const json = await res.json();
+        showToast(json.message || 'Due alerts processed.', json.status === 'success' ? 'success' : 'error');
+        if (json.status === 'success') loadNotificationsAdmin();
+      } finally {
+        this.disabled = false;
+        this.textContent = orig;
+      }
+    });
+
+    document.getElementById('refreshNotifsAdminBtn')?.addEventListener('click', loadNotificationsAdmin);
+    document.querySelectorAll('.admin-nav-btn[data-admin-view="notifications"]').forEach(btn => {
+      btn.addEventListener('click', loadNotificationsAdmin);
+    });
+
+    loadNotificationsAdmin();
   }
   render();
 })();

@@ -8,6 +8,23 @@ require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 
 $session = AuthGuard::currentSession();
 
+if (!empty($session['authenticated']) && ($session['user_type'] ?? '') === 'admin' && !empty($session['user_id'])) {
+    try {
+        require_once __DIR__ . '/../../../backend/config/db.php';
+        $stmt = $pdo->prepare("SELECT employee_id, full_name, email, role, status FROM admins WHERE id = ? LIMIT 1");
+        $stmt->execute([(int) $session['user_id']]);
+        if ($adm = $stmt->fetch()) {
+            $session['employee_id'] = $adm['employee_id'];
+            $session['full_name'] = $adm['full_name'];
+            $session['email'] = $adm['email'];
+            $session['role'] = $adm['role'];
+            $session['status'] = $adm['status'];
+        }
+    } catch (Throwable $e) {
+        // Keep base session payload if DB lookup fails
+    }
+}
+
 if (!empty($session['authenticated']) && ($session['user_type'] ?? '') === 'student' && !empty($session['user_id'])) {
     try {
         require_once __DIR__ . '/../../../backend/config/db.php';

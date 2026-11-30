@@ -162,6 +162,24 @@
       .replace(/'/g, '&#39;');
   }
 
+  function generateRandomBookCode() {
+    const year = new Date().getFullYear();
+    let hex = '';
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(3);
+      window.crypto.getRandomValues(bytes);
+      hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    } else {
+      hex = Math.floor(0x100000 + Math.random() * 0xEFFFFF).toString(16).toUpperCase();
+    }
+    return `BK-${year}-${hex}`;
+  }
+
+  function generateRandomAccessionNo() {
+    const year = new Date().getFullYear();
+    return `ACC-${year}-${Math.floor(10000 + Math.random() * 90000)}`;
+  }
+
   function buildBookQrPayload(book) {
     return {
       type: 'CVSU_BOOK_QR',
@@ -235,9 +253,25 @@
       if (!sessionData) return;
     }
     let books = getBooksCatalog();
-    let currentSelectedBook = books[0];
+    const initialCodeParam = new URLSearchParams(window.location.search).get('code');
+    let currentSelectedBook = (initialCodeParam && books.find(b => b.bookCode === initialCodeParam)) || books[0];
     let currentFilteredBooks = books.slice();
     const selectedBatchCodes = new Set();
+
+    function populateCategoryFilter() {
+      const select = document.getElementById('categoryFilter');
+      if (!select) return;
+      const prevVal = select.value || 'all';
+      const cats = Array.from(new Set(books.map(b => b.category).filter(Boolean))).sort();
+      select.innerHTML = '<option value="all">All Categories</option>'
+        + cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')
+        + '<option value="Special Collections">Special Collections (Room Use Only)</option>';
+      if (Array.from(select.options).some(o => o.value === prevVal)) {
+        select.value = prevVal;
+      } else {
+        select.value = 'all';
+      }
+    }
 
     // Theme support
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
@@ -320,6 +354,13 @@
           });
         }
       }
+
+      const stickerCard = document.getElementById('printableStickerArea');
+      if (stickerCard) {
+        stickerCard.classList.remove('qr-updated');
+        void stickerCard.offsetWidth;
+        stickerCard.classList.add('qr-updated');
+      }
     }
 
     function getSelectedBooksOrdered() {
@@ -382,13 +423,16 @@
       tbody.innerHTML = '';
 
       const filtered = books.filter(b => {
-        const matchesText = filterText === '' || 
-          b.title.toLowerCase().includes(filterText.toLowerCase()) ||
-          b.author.toLowerCase().includes(filterText.toLowerCase()) ||
-          b.callNo.toLowerCase().includes(filterText.toLowerCase()) ||
-          b.bookCode.toLowerCase().includes(filterText.toLowerCase());
+        const q = filterText.toLowerCase();
+        const matchesText = q === '' ||
+          String(b.title || '').toLowerCase().includes(q) ||
+          String(b.author || '').toLowerCase().includes(q) ||
+          String(b.callNo || '').toLowerCase().includes(q) ||
+          String(b.bookCode || '').toLowerCase().includes(q) ||
+          String(b.accessionNo || '').toLowerCase().includes(q) ||
+          String(b.isbn || '').toLowerCase().includes(q);
 
-        const matchesCat = filterCat === 'all' || 
+        const matchesCat = filterCat === 'all' || filterCat === '' ||
           (filterCat === 'Special Collections' ? b.isRoomUseOnly : b.category === filterCat);
 
         return matchesText && matchesCat;
@@ -448,11 +492,21 @@
           updateBatchSelectionUI();
         });
 
-        tr.querySelector('.btn-select-book').addEventListener('click', function () {
-          document.querySelectorAll('.book-table tr').forEach(r => r.classList.remove('selected'));
+        const selectThisBook = () => {
+          document.querySelectorAll('#catalogTableBody tr').forEach(r => r.classList.remove('selected'));
           tr.classList.add('selected');
           renderSticker(book);
-          showToast(`Generated QR label for: ${book.title}`, 'success');
+          showToast(`Showing QR label for: ${book.title} (${book.bookCode})`, 'success');
+        };
+
+        tr.addEventListener('click', function (e) {
+          if (e.target.closest('input[type="checkbox"]') || e.target.closest('td:first-child')) return;
+          selectThisBook();
+        });
+
+        tr.querySelector('.btn-select-book').addEventListener('click', function (e) {
+          e.stopPropagation();
+          selectThisBook();
         });
 
         tbody.appendChild(tr);
@@ -462,8 +516,11 @@
     }
 
     // Initial table & sticker render
+    populateCategoryFilter();
     renderTable();
-    if (books && books.length > 0) {
+    if (currentSelectedBook) {
+      renderSticker(currentSelectedBook);
+    } else if (books && books.length > 0) {
       renderSticker(books[0]);
     }
 
@@ -475,11 +532,14 @@
       if (syncResult && syncResult.ok && Array.isArray(syncResult.catalog) && syncResult.catalog.length > 0) {
         books = syncResult.catalog.map(mapServerBookToLocal);
         saveBooksCatalog(books);
+        populateCategoryFilter();
         const searchVal = document.getElementById('bookSearchInput')?.value || '';
-        const catVal = document.getElementById('categoryFilter')?.value || '';
+        const catVal = document.getElementById('categoryFilter')?.value || 'all';
+        const targetCode = initialCodeParam || (currentSelectedBook && currentSelectedBook.bookCode);
+        const match = books.find(b => b.bookCode === targetCode);
+        currentSelectedBook = match || books[0];
         renderTable(searchVal, catVal);
-        const match = books.find(b => b.bookCode === (currentSelectedBook && currentSelectedBook.bookCode));
-        renderSticker(match || books[0]);
+        renderSticker(currentSelectedBook);
       }
     }
     syncCatalogFromServer();
@@ -720,10 +780,18 @@
 
     if (addNewBookBtn && addBookModal) {
       addNewBookBtn.addEventListener('click', function () {
-        const nextId = books.length + 1;
-        document.getElementById('newBookCode').value = `BK-CVSU-00${nextId}`;
-        document.getElementById('newAccession').value = `ACC-2026-0010${nextId}`;
+        if (newBookForm) newBookForm.reset();
+        document.getElementById('newBookCode').value = generateRandomBookCode();
+        document.getElementById('newAccession').value = generateRandomAccessionNo();
         addBookModal.classList.add('active');
+      });
+    }
+
+    const regenQrBookCodeBtn = document.getElementById('regenQrBookCodeBtn');
+    if (regenQrBookCodeBtn) {
+      regenQrBookCodeBtn.addEventListener('click', function () {
+        const codeEl = document.getElementById('newBookCode');
+        if (codeEl) codeEl.value = generateRandomBookCode();
       });
     }
 
@@ -746,8 +814,8 @@
         const originalBtnText = submitBtn ? submitBtn.textContent : '';
         const newBook = {
           id: books.length + 1,
-          bookCode: document.getElementById('newBookCode').value.trim(),
-          accessionNo: document.getElementById('newAccession').value.trim(),
+          bookCode: document.getElementById('newBookCode').value.trim() || generateRandomBookCode(),
+          accessionNo: document.getElementById('newAccession').value.trim() || generateRandomAccessionNo(),
           title: document.getElementById('newBookTitle').value.trim(),
           author: document.getElementById('newAuthor').value.trim(),
           callNo: document.getElementById('newCallNo').value.trim(),
@@ -795,6 +863,7 @@
 
         books.unshift(savedBook);
         saveBooksCatalog(books);
+        populateCategoryFilter();
         renderTable();
         renderSticker(savedBook);
         addBookModal.classList.remove('active');

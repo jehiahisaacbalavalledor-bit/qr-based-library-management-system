@@ -11,23 +11,40 @@ AuthGuard::requireAdmin();
 
 try {
     $actionType = trim($_GET['action_type'] ?? '');
+    $q          = trim($_GET['q'] ?? '');
+    $from       = trim($_GET['from'] ?? '');
+    $to         = trim($_GET['to'] ?? '');
+
+    $where  = [];
+    $params = [];
+
     if ($actionType !== '') {
-        $stmt = $pdo->prepare("
-            SELECT id, action_type, student_number, book_title, details, created_at
-            FROM circulation_audit_logs
-            WHERE action_type = ?
-            ORDER BY id DESC
-            LIMIT 100
-        ");
-        $stmt->execute([$actionType]);
-    } else {
-        $stmt = $pdo->query("
-            SELECT id, action_type, student_number, book_title, details, created_at
-            FROM circulation_audit_logs
-            ORDER BY id DESC
-            LIMIT 100
-        ");
+        $where[] = "action_type = ?";
+        $params[] = $actionType;
     }
+    if ($from !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+        $where[] = "DATE(created_at) >= ?";
+        $params[] = $from;
+    }
+    if ($to !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+        $where[] = "DATE(created_at) <= ?";
+        $params[] = $to;
+    }
+    if ($q !== '') {
+        $like = '%' . $q . '%';
+        $where[] = "(action_type LIKE ? OR student_number LIKE ? OR book_title LIKE ? OR details LIKE ?)";
+        array_push($params, $like, $like, $like, $like);
+    }
+
+    $whereSql = !empty($where) ? ('WHERE ' . implode(' AND ', $where)) : '';
+    $stmt = $pdo->prepare("
+        SELECT id, action_type, student_number, book_title, details, created_at
+        FROM circulation_audit_logs
+        {$whereSql}
+        ORDER BY id DESC
+        LIMIT 200
+    ");
+    $stmt->execute($params);
 
     echo json_encode([
         'status' => 'success',

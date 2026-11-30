@@ -10,6 +10,8 @@ USE `cvsu_library_db`;
 
 -- Drop tables in proper foreign key dependency order if resetting
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `notifications`;
+DROP TABLE IF EXISTS `library_announcements`;
 DROP TABLE IF EXISTS `book_copies`;
 DROP TABLE IF EXISTS `book_reservations`;
 DROP TABLE IF EXISTS `circulation_audit_logs`;
@@ -68,7 +70,8 @@ CREATE TABLE IF NOT EXISTS `students` (
   `campus` VARCHAR(100) NOT NULL DEFAULT 'Imus Campus',
   `date_of_birth` DATE NOT NULL,
   `password_hash` VARCHAR(255) NOT NULL,
-  `account_status` ENUM('active', 'suspended', 'graduated') NOT NULL DEFAULT 'active',
+  `account_status` ENUM('active', 'suspended', 'graduated', 'archived') NOT NULL DEFAULT 'active',
+  `archived_at` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -81,7 +84,8 @@ CREATE TABLE IF NOT EXISTS `books` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `book_code` VARCHAR(50) NOT NULL UNIQUE,             -- e.g. BK-CVSU-001 (Encoded in Book QR)
   `accession_number` VARCHAR(50) NOT NULL UNIQUE,      -- Accession barcoding number
-  `call_number` VARCHAR(50) NOT NULL,                  -- Shelf location (e.g. QA 76.6 .C67)
+  `call_number` VARCHAR(50) NOT NULL,                  -- Call number (e.g. QA 76.6 .C67)
+  `shelf_location` VARCHAR(100) DEFAULT NULL,          -- Physical shelf location (e.g. Shelf A-1, 2nd Floor)
   `classification_number` VARCHAR(50) NOT NULL,        -- DDC or LCC number
   `isbn` VARCHAR(30) DEFAULT NULL,
   `title` VARCHAR(255) NOT NULL,
@@ -93,7 +97,8 @@ CREATE TABLE IF NOT EXISTS `books` (
   `available_copies` INT NOT NULL DEFAULT 1,
   `is_room_use_only` TINYINT(1) NOT NULL DEFAULT 0,    -- 1 = Special / Thesis collection (Library Room Use Only)
   `marc_tags` TEXT DEFAULT NULL,                       -- JSON structured MARC 21 catalog tags
-  `status` ENUM('available', 'borrowed', 'reserved', 'maintenance', 'lost') NOT NULL DEFAULT 'available',
+  `status` ENUM('available', 'borrowed', 'reserved', 'maintenance', 'lost', 'archived') NOT NULL DEFAULT 'available',
+  `archived_at` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -202,6 +207,31 @@ CREATE TABLE IF NOT EXISTS `book_copies` (
 ) ENGINE=InnoDB;
 
 -- =========================================================================
+-- 9. NOTIFICATIONS & LIBRARY ANNOUNCEMENTS TABLES
+-- =========================================================================
+CREATE TABLE IF NOT EXISTS `notifications` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `student_id` INT NOT NULL,
+  `category` ENUM('borrow_confirmation', 'return_confirmation', 'renewal', 'due_reminder', 'overdue_alert', 'announcement', 'general') NOT NULL DEFAULT 'general',
+  `title` VARCHAR(180) NOT NULL,
+  `message` TEXT NOT NULL,
+  `related_ref` VARCHAR(60) DEFAULT NULL,
+  `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT `fk_notif_student` FOREIGN KEY (`student_id`) REFERENCES `students`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `library_announcements` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `title` VARCHAR(180) NOT NULL,
+  `body` TEXT NOT NULL,
+  `priority` ENUM('info', 'reminder', 'urgent') NOT NULL DEFAULT 'info',
+  `posted_by` VARCHAR(120) DEFAULT 'Library Staff',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- =========================================================================
 -- SEED DATA: Realistic CvSU Imus Campus Records
 -- =========================================================================
 
@@ -226,15 +256,15 @@ VALUES
 ('202410003', 'Paolo M. Gomez', 'paolo.gomez@cvsu.edu.ph', '09191234569', 'BS Business Management', '4th Year', 'Imus Campus', '2003-11-10', '$2y$12$IQarQO.S2EBx82MmD2JGIe2l998xyUMvMvkIq64RM.NaxgzIw322q', 'active')
 ON DUPLICATE KEY UPDATE `id`=`id`;
 
--- 4. Seed Books Catalog (With Call Numbers, Accession Numbers, MARC tag, & Room-Use Only Collections)
-INSERT INTO `books` (`book_code`, `accession_number`, `call_number`, `classification_number`, `isbn`, `title`, `author`, `category`, `publisher`, `publication_year`, `total_copies`, `available_copies`, `is_room_use_only`, `marc_tags`, `status`)
+-- 4. Seed Books Catalog (With Call Numbers, Shelf Locations, Accession Numbers, MARC tag, & Room-Use Only Collections)
+INSERT INTO `books` (`book_code`, `accession_number`, `call_number`, `shelf_location`, `classification_number`, `isbn`, `title`, `author`, `category`, `publisher`, `publication_year`, `total_copies`, `available_copies`, `is_room_use_only`, `marc_tags`, `status`)
 VALUES
-('BK-CVSU-001', 'ACC-2026-00101', 'QA 76.6 .C67', '005.1', '978-0132350884', 'Clean Code: A Handbook of Agile Software Craftsmanship', 'Robert C. Martin', 'Computer Science & IT', 'Prentice Hall', 2008, 4, 3, 0, '{"245": "Clean Code", "100": "Robert C. Martin", "082": "005.1"}', 'available'),
-('BK-CVSU-002', 'ACC-2026-00102', 'QA 76.73 .J38', '005.133', '978-1491910771', 'Head First Java (3rd Edition)', 'Kathy Sierra & Bert Bates', 'Computer Science & IT', 'O Reilly Media', 2022, 3, 3, 0, '{"245": "Head First Java", "100": "Kathy Sierra", "082": "005.133"}', 'available'),
-('BK-CVSU-003', 'ACC-2026-00103', 'QA 76.9 .D3 S54', '005.74', '978-0078022159', 'Database System Concepts (7th Edition)', 'Abraham Silberschatz, Henry F. Korth', 'Information Technology', 'McGraw-Hill', 2019, 3, 2, 0, '{"245": "Database System Concepts", "100": "Abraham Silberschatz", "082": "005.74"}', 'available'),
-('BK-CVSU-004', 'ACC-2026-00104', 'QA 76.58 .T36', '004.6', '978-0132126953', 'Computer Networks (5th Edition)', 'Andrew S. Tanenbaum, David J. Wetherall', 'Networking', 'Pearson', 2011, 2, 2, 0, '{"245": "Computer Networks", "100": "Andrew S. Tanenbaum", "082": "004.6"}', 'available'),
-('BK-CVSU-005', 'ACC-2026-00105', 'QA 76.76 .C672', '005.276', '978-1118531648', 'Web Design with HTML, CSS, JavaScript and jQuery', 'Jon Duckett', 'Web Development', 'Wiley', 2014, 5, 4, 0, '{"245": "Web Design with HTML, CSS", "100": "Jon Duckett", "082": "005.276"}', 'available'),
-('BK-CVSU-006', 'ACC-SPEC-00001', 'FIL QA 76.2 .C8', '378.599', 'N/A-SPECIAL-THESIS', 'CvSU Imus Campus Undergraduate IT Theses Compendium Vol. IV', 'CvSU Department of Computer Studies', 'Special Collections', 'CvSU Imus Publications', 2024, 1, 1, 1, '{"245": "IT Theses Compendium Vol. IV", "500": "Library Room Use Only"}', 'available')
+('BK-CVSU-001', 'ACC-2026-00101', 'QA 76.6 .C67', 'Shelf A-1 (CS & IT)', '005.1', '978-0132350884', 'Clean Code: A Handbook of Agile Software Craftsmanship', 'Robert C. Martin', 'Computer Science & IT', 'Prentice Hall', 2008, 4, 3, 0, '{"245": "Clean Code", "100": "Robert C. Martin", "082": "005.1"}', 'available'),
+('BK-CVSU-002', 'ACC-2026-00102', 'QA 76.73 .J38', 'Shelf A-1 (CS & IT)', '005.133', '978-1491910771', 'Head First Java (3rd Edition)', 'Kathy Sierra & Bert Bates', 'Computer Science & IT', 'O Reilly Media', 2022, 3, 3, 0, '{"245": "Head First Java", "100": "Kathy Sierra", "082": "005.133"}', 'available'),
+('BK-CVSU-003', 'ACC-2026-00103', 'QA 76.9 .D3 S54', 'Shelf A-2 (Databases)', '005.74', '978-0078022159', 'Database System Concepts (7th Edition)', 'Abraham Silberschatz, Henry F. Korth', 'Information Technology', 'McGraw-Hill', 2019, 3, 2, 0, '{"245": "Database System Concepts", "100": "Abraham Silberschatz", "082": "005.74"}', 'available'),
+('BK-CVSU-004', 'ACC-2026-00104', 'QA 76.58 .T36', 'Shelf B-1 (Networking)', '004.6', '978-0132126953', 'Computer Networks (5th Edition)', 'Andrew S. Tanenbaum, David J. Wetherall', 'Networking', 'Pearson', 2011, 2, 2, 0, '{"245": "Computer Networks", "100": "Andrew S. Tanenbaum", "082": "004.6"}', 'available'),
+('BK-CVSU-005', 'ACC-2026-00105', 'QA 76.76 .C672', 'Shelf B-2 (Web Dev)', '005.276', '978-1118531648', 'Web Design with HTML, CSS, JavaScript and jQuery', 'Jon Duckett', 'Web Development', 'Wiley', 2014, 5, 4, 0, '{"245": "Web Design with HTML, CSS", "100": "Jon Duckett", "082": "005.276"}', 'available'),
+('BK-CVSU-006', 'ACC-SPEC-00001', 'FIL QA 76.2 .C8', 'Special Collections Cabinet 1', '378.599', 'N/A-SPECIAL-THESIS', 'CvSU Imus Campus Undergraduate IT Theses Compendium Vol. IV', 'CvSU Department of Computer Studies', 'Special Collections', 'CvSU Imus Publications', 2024, 1, 1, 1, '{"245": "IT Theses Compendium Vol. IV", "500": "Library Room Use Only"}', 'available')
 ON DUPLICATE KEY UPDATE `id`=`id`;
 
 -- 5. Seed Philippine Holidays
@@ -260,3 +290,7 @@ INSERT INTO `circulation_audit_logs` (`action_type`, `student_number`, `book_tit
 VALUES
 ('ACCOUNT_REG', '202410001', 'System Account Activation', 'Pass QR Token Generated'),
 ('BORROW_QR', '202410001', 'Database System Concepts', 'Success (3-day loan issued)');
+
+INSERT INTO `library_announcements` (`title`, `body`, `priority`, `posted_by`, `is_active`)
+VALUES
+('Welcome to the QR-Based Library System', 'Present your Digital Student QR ID Pass at the Circulation Desk when borrowing or returning books. Remember: max 2 books per student, ₱20/day overdue fine (Fri–Sun & holidays exempt).', 'info', 'Prof. Maria C. Santos', 1);

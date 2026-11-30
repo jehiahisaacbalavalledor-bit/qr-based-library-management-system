@@ -201,7 +201,7 @@
 
     function setActiveStudentView(viewName) {
       if (!dashboardContentBody) return;
-      const validViews = ['dashboard', 'qr', 'loans', 'profile'];
+      const validViews = ['dashboard', 'qr', 'loans', 'notifications', 'tutorials', 'profile'];
       const targetView = validViews.includes(viewName) ? viewName : 'dashboard';
       dashboardContentBody.setAttribute('data-active-view', targetView);
 
@@ -239,6 +239,8 @@
       const hashToView = {
         '#studentQrSection': 'qr',
         '#myLoansSection': 'loans',
+        '#studentNotificationsSection': 'notifications',
+        '#studentTutorialsSection': 'tutorials',
         '#studentProfileSection': 'profile'
       };
       if (hashToView[window.location.hash]) {
@@ -683,6 +685,105 @@
         }
       });
     }
+
+    // 10c. Student Notifications & Library Announcements Inbox
+    async function loadStudentNotifications() {
+      const engine = window.CvsuCirculationEngine;
+      const annList = document.getElementById('studentAnnouncementsList');
+      const notifList = document.getElementById('studentNotificationsList');
+      const badgeEl = document.getElementById('studentNotifBadge');
+      const pillEl = document.getElementById('sidebarNotifPill');
+      if (!engine || !engine.API_BASE) {
+        if (annList) annList.innerHTML = '<p class="loans-empty-text">Connect to server to view library announcements.</p>';
+        if (notifList) notifList.innerHTML = '<p class="loans-empty-text">Connect to server to view personal notifications.</p>';
+        return;
+      }
+      try {
+        const res = await fetch(`${engine.API_BASE}notifications/list.php`, { credentials: 'same-origin' });
+        const json = await res.json();
+        if (!res.ok || json.status !== 'success' || !json.data) return;
+
+        const unread = Number(json.data.unread_count || 0);
+        if (badgeEl) {
+          badgeEl.textContent = String(unread);
+          badgeEl.style.display = unread > 0 ? 'inline-flex' : 'none';
+        }
+        if (pillEl) {
+          pillEl.textContent = String(unread);
+          pillEl.style.display = unread > 0 ? 'inline-block' : 'none';
+        }
+
+        const announcements = json.data.announcements || [];
+        if (annList) {
+          if (announcements.length === 0) {
+            annList.innerHTML = '<p class="loans-empty-text">No active library announcements right now.</p>';
+          } else {
+            annList.innerHTML = announcements.map(a => `
+              <div class="notif-item-card priority-${escapeHtml(a.priority || 'info')}">
+                <div>
+                  <div class="notif-item-title">${escapeHtml(a.title)}</div>
+                  <div class="notif-item-body">${escapeHtml(a.body)}</div>
+                  <div class="notif-item-meta">Posted by ${escapeHtml(a.posted_by || 'Library Staff')} &bull; ${escapeHtml(String(a.created_at || '').slice(0, 16))}</div>
+                </div>
+              </div>
+            `).join('');
+          }
+        }
+
+        const notifications = json.data.notifications || [];
+        if (notifList) {
+          if (notifications.length === 0) {
+            notifList.innerHTML = '<p class="loans-empty-text">No personal notifications yet. Borrow confirmations and due reminders will appear here.</p>';
+          } else {
+            notifList.innerHTML = notifications.map(n => {
+              const isUnread = Number(n.is_read) === 0;
+              return `
+                <div class="notif-item-card cat-${escapeHtml(n.category || 'general')} ${isUnread ? 'unread' : ''}">
+                  <div>
+                    <div class="notif-item-title">${isUnread ? '● ' : ''}${escapeHtml(n.title)}</div>
+                    <div class="notif-item-body">${escapeHtml(n.message)}</div>
+                    <div class="notif-item-meta">${escapeHtml(String(n.created_at || '').slice(0, 16))}${n.related_ref ? ` &bull; Ref: ${escapeHtml(n.related_ref)}` : ''}</div>
+                  </div>
+                  ${isUnread ? `<button type="button" class="topbar-pill-btn btn-mark-notif-read" data-id="${Number(n.id)}" style="font-size:11px;padding:4px 9px;">Mark Read</button>` : '<span style="font-size:11px;color:#64748b;">Read</span>'}
+                </div>
+              `;
+            }).join('');
+
+            notifList.querySelectorAll('.btn-mark-notif-read').forEach(btn => {
+              btn.addEventListener('click', async function () {
+                const id = Number(this.getAttribute('data-id'));
+                await fetch(`${engine.API_BASE}notifications/mark_read.php`, {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ id })
+                });
+                loadStudentNotifications();
+              });
+            });
+          }
+        }
+      } catch (err) {}
+    }
+
+    const markAllBtn = document.getElementById('markAllNotifsReadBtn');
+    if (markAllBtn) {
+      markAllBtn.addEventListener('click', async function () {
+        const engine = window.CvsuCirculationEngine;
+        if (!engine || !engine.API_BASE) return;
+        const res = await fetch(`${engine.API_BASE}notifications/mark_read.php`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mark_all: true })
+        });
+        const json = await res.json();
+        showToast(json.message || 'Notifications marked as read.', 'success');
+        loadStudentNotifications();
+      });
+    }
+
+    loadStudentNotifications();
 
     // 11. Sign Out Action
     const logoutBtn = document.getElementById('logoutBtn');
