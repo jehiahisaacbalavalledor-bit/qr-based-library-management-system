@@ -1,5 +1,5 @@
-# QR-Based Library Book Borrowing Management System
-### Cavite State University - Imus Campus (CvSU)
+# Web-Based Library Management System with QR Code Technology
+### Cavite State University–Imus Campus (Development of a Web-Based Library Management System with QR Code Technology for Cavite State University–Imus Campus)
 
 An integrated full-stack library management and QR circulation system featuring Role-Based Access Control (RBAC), dual QR code checkout/return scanning, custom CvSU overdue penalty computation, book reservations, student clearance certificates, batch QR label/card printing, CSV import/export, and JSON/SQL backup & restore.
 

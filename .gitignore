@@ -1,3 +1,5 @@
 new-folder/backend/config/.env.php
 .DS_Store
 Thumbs.db
+*.docx
+*.pdf

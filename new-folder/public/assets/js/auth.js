@@ -1,6 +1,6 @@
 /**
- * Cavite State University - Imus Campus
- * Student Portal & QR Library Borrowing Management System
+ * Development of a Web-Based Library Management System with QR Code Technology
+ * for Cavite State University–Imus Campus
  * Authentication & Client-side Session Handler (Student & Staff/Admin)
  */
 

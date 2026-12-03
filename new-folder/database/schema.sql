@@ -1,6 +1,6 @@
 -- =========================================================================
--- Cavite State University - Imus Campus
--- Library Book Borrowing Management System (QR-Based)
+-- Development of a Web-Based Library Management System with QR Code Technology
+-- for Cavite State University–Imus Campus
 -- Complete Production Database Schema: Students, Admins, Circulation & Fines
 -- Database: cvsu_library_db
 -- =========================================================================
