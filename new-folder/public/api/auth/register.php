@@ -8,12 +8,16 @@ session_start();
 
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo json_encode(['status' => 'error', 'message' => 'Method not allowed.']);
     exit;
 }
+
+AuthGuard::requireAdmin();
 
 $input = json_decode(file_get_contents('php://input'), true);
 if (!is_array($input)) {
@@ -80,6 +84,7 @@ if ($password !== $confirmPassword) {
 }
 
 try {
+    SchemaMigrator::ensureQrLoginTokens($pdo);
     // Check if student number or email is already registered
     $cleanStudentNo = preg_replace('/[\s-]/', '', $studentNumber);
     $checkStmt = $pdo->prepare("SELECT id FROM students WHERE REPLACE(REPLACE(student_number, '-', ''), ' ', '') = ? OR LOWER(email) = ?");
@@ -91,22 +96,15 @@ try {
     }
 
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+    $qrLoginToken = QrTokenHelper::generateToken();
 
     $insertStmt = $pdo->prepare("
-        INSERT INTO students (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status)
-        VALUES (?, ?, ?, ?, ?, ?, 'Imus Campus', ?, ?, 'active')
+        INSERT INTO students (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status, qr_login_token)
+        VALUES (?, ?, ?, ?, ?, ?, 'Imus Campus', ?, ?, 'active', ?)
     ");
-    $insertStmt->execute([$studentNumber, $fullName, $email, $mobile, $course, $yearLevel, $dob, $passwordHash]);
+    $insertStmt->execute([$studentNumber, $fullName, $email, $mobile, $course, $yearLevel, $dob, $passwordHash, $qrLoginToken]);
 
     $newId = $pdo->lastInsertId();
-    AuthGuard::setStudentSession([
-        'id'             => $newId,
-        'student_number' => $studentNumber,
-        'full_name'      => $fullName
-    ]);
-    $_SESSION['student_id'] = $newId;
-    $_SESSION['student_number'] = $studentNumber;
-    $_SESSION['full_name'] = $fullName;
 
     try {
         $pdo->prepare("INSERT INTO circulation_audit_logs (action_type, student_number, book_title, details) VALUES (?, ?, ?, ?)")
@@ -126,6 +124,7 @@ try {
             'mobile' => $mobile,
             'course' => $course,
             'yearLevel' => $yearLevel,
+            'qrLoginToken' => $qrLoginToken,
             'campus' => 'Imus Campus'
         ]
     ]);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sign In - Student Portal | Cavite State University - Imus Campus</title>
-  <link rel="stylesheet" href="user/css/login.css?v=4">
+  <link rel="stylesheet" href="user/css/login.css?v=5">
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
 </head>
 <body>
@@ -26,6 +26,11 @@
         <img src="assets/images/logo.svg" alt="Student Portal Logo" class="login-logo">
         <h1 class="campus-name">Cavite State University - Imus Campus</h1>
       </header>
+
+      <div class="auth-mode-tabs" role="tablist" aria-label="Sign-in method">
+        <button type="button" class="auth-mode-tab active" id="tabPasswordLogin" role="tab" aria-selected="true">ID &amp; Password</button>
+        <button type="button" class="auth-mode-tab" id="tabQrLogin" role="tab" aria-selected="false">QR Code Login</button>
+      </div>
 
       <form id="loginForm" autocomplete="on" novalidate>
         <div class="form-group">
@@ -68,8 +73,22 @@
         <button type="submit" class="btn-login" id="submitBtn">Sign In</button>
       </form>
 
-      <div class="bottom-links">
-        <div>Don't have an account? <a href="user/register.html">Register here</a></div>
+      <div id="qrLoginSection" class="qr-login-section" hidden>
+        <div class="qr-camera-frame" id="loginQrFrame">
+          <video id="loginQrVideo" autoplay muted playsinline></video>
+          <div class="qr-viewfinder" aria-hidden="true"></div>
+          <div class="qr-camera-placeholder" id="loginQrPlaceholder">
+            Scan your Student or Staff QR Pass with your camera or upload a QR Pass image.
+          </div>
+        </div>
+        <div class="qr-login-status" id="loginQrStatus">Ready for Student or Staff QR Pass.</div>
+        <div class="qr-login-actions">
+          <button type="button" class="btn-login btn-qr-cam" id="startLoginCamBtn">Scan with Camera</button>
+          <label for="loginQrFileInput" class="btn-qr-upload">
+            Upload QR Image
+            <input type="file" id="loginQrFileInput" accept="image/*" hidden>
+          </label>
+        </div>
       </div>
     </main>
 
@@ -87,6 +106,8 @@
     </aside>
   </div>
 
-  <script src="assets/js/auth.js?v=5"></script>
+  <script src="assets/vendor/qrcode/jsQR.js"></script>
+  <script src="assets/js/qr-decode-utils.js?v=1"></script>
+  <script src="assets/js/auth.js?v=6"></script>
 </body>
 </html>

@@ -635,6 +635,43 @@ body.dark-theme .student-badge-status {
   line-height: 1.45;
 }
 
+.qr-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.btn-qr-primary,
+.btn-qr-secondary {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.btn-qr-primary {
+  background-color: #00875a;
+  color: #ffffff;
+}
+
+.btn-qr-primary:hover {
+  background-color: #006e49;
+}
+
+.btn-qr-secondary {
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  border-color: var(--border-color);
+}
+
+.btn-qr-secondary:hover {
+  border-color: #00875a;
+}
+
 /* Right Content Panels */
 .portal-content-column {
   min-width: 0;

@@ -19,113 +19,6 @@
   let scannedBook = null;
   let pendingRefCode = null;
   let cachedStudentsMap = new Map();
-  let decodeCanvas = null;
-
-  function computeOtsuThreshold(rgba) {
-    const hist = new Uint32Array(256);
-    const totalPixels = rgba.length >> 2;
-    for (let i = 0; i < rgba.length; i += 4) {
-      const a = rgba[i + 3];
-      const lum = a < 128 ? 255 : ((77 * rgba[i] + 150 * rgba[i + 1] + 29 * rgba[i + 2]) >> 8);
-      hist[lum]++;
-    }
-    let sum = 0;
-    for (let t = 0; t < 256; t++) sum += t * hist[t];
-    let sumB = 0;
-    let wB = 0;
-    let maxVar = -1;
-    let thresholdSum = 0;
-    let thresholdCount = 0;
-    for (let t = 0; t < 256; t++) {
-      wB += hist[t];
-      if (wB === 0) continue;
-      const wF = totalPixels - wB;
-      if (wF === 0) break;
-      sumB += t * hist[t];
-      const mB = sumB / wB;
-      const mF = (sum - sumB) / wF;
-      const betweenVar = wB * wF * (mB - mF) * (mB - mF);
-      if (betweenVar > maxVar) {
-        maxVar = betweenVar;
-        thresholdSum = t;
-        thresholdCount = 1;
-      } else if (betweenVar === maxVar) {
-        thresholdSum += t;
-        thresholdCount++;
-      }
-    }
-    return thresholdCount > 0 ? Math.round(thresholdSum / thresholdCount) : 128;
-  }
-
-  function runJsQrOnCanvasRegion(source, sx, sy, sw, sh, targetW, targetH, mirror = false) {
-    if (typeof window.jsQR !== 'function' || targetW < 32 || targetH < 32) return null;
-    if (!decodeCanvas) decodeCanvas = document.createElement('canvas');
-    if (decodeCanvas.width !== targetW) decodeCanvas.width = targetW;
-    if (decodeCanvas.height !== targetH) decodeCanvas.height = targetH;
-    const ctx = decodeCanvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) return null;
-
-    ctx.save();
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, targetW, targetH);
-    ctx.imageSmoothingEnabled = targetW > sw || targetH > sh ? false : true;
-    if (mirror) {
-      ctx.translate(targetW, 0);
-      ctx.scale(-1, 1);
-    }
-    ctx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
-    ctx.restore();
-
-    const imgData = ctx.getImageData(0, 0, targetW, targetH);
-    const direct = window.jsQR(imgData.data, targetW, targetH, { inversionAttempts: 'attemptBoth' });
-    if (direct && direct.data) return direct.data;
-
-    // Adaptive Otsu binarization for colored QR codes (e.g. CvSU green #00875a) & varying webcam lighting
-    const cutoff = computeOtsuThreshold(imgData.data);
-    const binarized = new Uint8ClampedArray(imgData.data);
-    for (let i = 0; i < binarized.length; i += 4) {
-      const a = binarized[i + 3];
-      const lum = a < 128 ? 255 : ((77 * binarized[i] + 150 * binarized[i + 1] + 29 * binarized[i + 2]) >> 8);
-      const bw = lum < cutoff ? 0 : 255;
-      binarized[i] = bw;
-      binarized[i + 1] = bw;
-      binarized[i + 2] = bw;
-      binarized[i + 3] = 255;
-    }
-    const bwMatch = window.jsQR(binarized, targetW, targetH, { inversionAttempts: 'attemptBoth' });
-    return bwMatch && bwMatch.data ? bwMatch.data : null;
-  }
-
-  function decodeQrFromImageElement(img) {
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    if (!w || !h) return null;
-
-    const attempts = [
-      { sx: 0, sy: 0, sw: w, sh: h, tw: w, th: h },
-      { sx: 0, sy: 0, sw: w, sh: h, tw: Math.max(420, Math.min(900, Math.round(w * 1.5))), th: Math.max(420, Math.min(900, Math.round(h * 1.5))) }
-    ];
-    if (w > 900 || h > 900) {
-      const scale = 800 / Math.max(w, h);
-      attempts.push({ sx: 0, sy: 0, sw: w, sh: h, tw: Math.round(w * scale), th: Math.round(h * scale) });
-    }
-    // Center crop pass for full card screenshots containing headers/footers around the QR
-    const cw = Math.round(w * 0.78);
-    const ch = Math.round(h * 0.72);
-    const cx = Math.round((w - cw) / 2);
-    const cy = Math.round((h - ch) / 2);
-    attempts.push({ sx: cx, sy: cy, sw: cw, sh: ch, tw: Math.max(480, cw), th: Math.max(480, ch) });
-    // Lower-middle crop for Student QR ID card screenshots (header above QR)
-    const ly = Math.round(h * 0.22);
-    const lh = Math.round(h * 0.68);
-    attempts.push({ sx: Math.round(w * 0.08), sy: ly, sw: Math.round(w * 0.84), sh: lh, tw: 560, th: Math.round(560 * (lh / (w * 0.84))) });
-
-    for (const a of attempts) {
-      const decoded = runJsQrOnCanvasRegion(img, a.sx, a.sy, a.sw, a.sh, Math.max(64, a.tw), Math.max(64, a.th));
-      if (decoded) return decoded;
-    }
-    return null;
-  }
 
   // Synthesize realistic Library Barcode Scanner Beep
   function playScannerBeep() {
@@ -835,33 +728,6 @@
     } catch (e) {}
   }
 
-  function decodeCameraFrame(video, frameCount) {
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    if (!vw || !vh || typeof window.jsQR !== 'function') return null;
-
-    // 1. Center square ROI matching the green viewfinder overlay (eliminates room clutter & boosts module size)
-    const roiSide = Math.round(Math.min(vw, vh) * 0.72);
-    const rx = Math.max(0, Math.round((vw - roiSide) / 2));
-    const ry = Math.max(0, Math.round((vh - roiSide) / 2));
-    const roiTarget = Math.min(640, Math.max(420, roiSide));
-    const centerHit = runJsQrOnCanvasRegion(video, rx, ry, roiSide, roiSide, roiTarget, roiTarget, false);
-    if (centerHit) return centerHit;
-
-    // 2. Full frame fallback (handles QR codes held closer or slightly off-center)
-    const fullScale = Math.min(1, 640 / Math.max(vw, vh));
-    const fw = Math.max(160, Math.round(vw * fullScale));
-    const fh = Math.max(120, Math.round(vh * fullScale));
-    const fullHit = runJsQrOnCanvasRegion(video, 0, 0, vw, vh, fw, fh, false);
-    if (fullHit) return fullHit;
-
-    // 3. Periodic horizontally-mirrored ROI pass for laptop/virtual webcams that mirror hardware streams
-    if (frameCount % 3 === 0) {
-      return runJsQrOnCanvasRegion(video, rx, ry, roiSide, roiSide, roiTarget, roiTarget, true);
-    }
-    return null;
-  }
-
   // Camera Scanner Loop
   async function startCameraScanner(preferredDeviceId) {
     const video = document.getElementById('scannerVideo');
@@ -903,19 +769,7 @@
       if (statusText) statusText.innerHTML = '<span class="status-dot-pulse"></span> <span>Camera Active. Center QR code inside box</span>';
 
       // Verify BarcodeDetector truly supports qr_code (avoid stalling frames on unsupported Windows implementations)
-      let barcodeDetector = null;
-      if ('BarcodeDetector' in window) {
-        try {
-          const formats = typeof BarcodeDetector.getSupportedFormats === 'function'
-            ? await BarcodeDetector.getSupportedFormats()
-            : ['qr_code'];
-          if (Array.isArray(formats) && formats.includes('qr_code')) {
-            barcodeDetector = new BarcodeDetector({ formats: ['qr_code'] });
-          }
-        } catch (bdInitErr) {
-          barcodeDetector = null;
-        }
-      }
+      const barcodeDetector = window.CvsuQrDecode ? await window.CvsuQrDecode.initQrBarcodeDetector() : null;
       const useJsQr = (typeof window.jsQR === 'function');
 
       if (barcodeDetector || useJsQr) {
@@ -929,8 +783,8 @@
               lastFrameCheck = nowMs;
               frameCount++;
               let rawDecoded = null;
-              if (useJsQr) {
-                rawDecoded = decodeCameraFrame(video, frameCount);
+              if (useJsQr && window.CvsuQrDecode) {
+                rawDecoded = window.CvsuQrDecode.decodeCameraFrame(video, frameCount);
               }
               if (!rawDecoded && barcodeDetector && frameCount % 2 === 0) {
                 try {
@@ -1385,7 +1239,7 @@
       startCameraScanner();
     }, 400);
 
-    // File Upload QR Code Image Reader (Accurate jsQR + BarcodeDetector — zero fake student fallback)
+    // File Upload QR Code Image Reader (Shared jsQR + BarcodeDetector — zero fake student fallback)
     const qrFileInput = document.getElementById('qrFileInput');
     if (qrFileInput) {
       qrFileInput.addEventListener('change', async function (e) {
@@ -1393,44 +1247,19 @@
         if (!file) return;
 
         showToast('Decoding uploaded QR image...', 'info');
-        const objectUrl = URL.createObjectURL(file);
-        const img = new Image();
-
-        img.onload = async function () {
-          try {
-            let decodedText = decodeQrFromImageElement(img);
-
-            if (!decodedText && 'BarcodeDetector' in window) {
-              try {
-                const detector = new BarcodeDetector({ formats: ['qr_code'] });
-                const barcodes = await detector.detect(img);
-                if (barcodes && barcodes.length > 0) {
-                  decodedText = barcodes[0].rawValue;
-                }
-              } catch (err) {
-                console.warn(err);
-              }
-            }
-
-            if (decodedText) {
-              lastScannedPayload = null;
-              handleScannedCode(decodedText);
-            } else {
-              showToast('Could not read a QR code from that image. Please upload a clearer or closer QR image.', 'error');
-            }
-          } finally {
-            URL.revokeObjectURL(objectUrl);
-            qrFileInput.value = '';
+        try {
+          const decodedText = window.CvsuQrDecode ? await window.CvsuQrDecode.decodeUploadedQrFile(file) : null;
+          if (decodedText) {
+            lastScannedPayload = null;
+            handleScannedCode(decodedText);
+          } else {
+            showToast('Could not read a QR code from that image. Please upload a clearer or closer QR image.', 'error');
           }
-        };
-
-        img.onerror = function () {
-          URL.revokeObjectURL(objectUrl);
+        } catch (err) {
+          showToast(err.message || 'Invalid image file selected.', 'error');
+        } finally {
           qrFileInput.value = '';
-          showToast('Invalid image file selected.', 'error');
-        };
-
-        img.src = objectUrl;
+        }
       });
     }
 

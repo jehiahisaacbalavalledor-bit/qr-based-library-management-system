@@ -198,8 +198,13 @@
               <div class="qr-code-box" id="studentQrContainer"></div>
 
               <p class="qr-pass-note">
-                Present this QR code to the librarian at the Circulation Desk when borrowing or returning a book.
+                Present this QR code at the Circulation Desk or scan it on the Sign In page for fast QR login.
               </p>
+
+              <div class="qr-card-actions">
+                <button type="button" class="btn-qr-primary" id="downloadStudentQrBtn">Download QR Pass</button>
+                <button type="button" class="btn-qr-secondary" id="printStudentQrBtn">Print QR Pass</button>
+              </div>
             </div>
           </div>
 
@@ -378,8 +383,9 @@
   </div>
 
   <script src="../../assets/vendor/qrcode/qrcode.min.js"></script>
+  <script src="../../assets/js/qr-pass-utils.js?v=1"></script>
   <script src="../../assets/js/route-guard.js"></script>
   <script src="../../assets/js/circulation-engine.js?v=2"></script>
-  <script src="../../admin/js/dashboard.js?v=2"></script>
+  <script src="../../admin/js/dashboard.js?v=4"></script>
 </body>
 </html>

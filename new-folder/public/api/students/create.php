@@ -8,9 +8,11 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureQrLoginTokens($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -66,12 +68,13 @@ try {
     }
 
     $passwordHash = password_hash($password, PASSWORD_BCRYPT);
+    $qrLoginToken = QrTokenHelper::generateToken();
 
     $stmt = $pdo->prepare("
         INSERT INTO students
-            (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status)
+            (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status, qr_login_token)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
+            (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
     ");
     $stmt->execute([
         $studentNumber,
@@ -82,7 +85,8 @@ try {
         $yearLevel,
         $campus,
         $dateOfBirth,
-        $passwordHash
+        $passwordHash,
+        $qrLoginToken
     ]);
 
     $newId = (int) $pdo->lastInsertId();
@@ -107,6 +111,7 @@ try {
             'course'         => $course,
             'year_level'     => $yearLevel,
             'campus'         => $campus,
+            'qr_login_token' => $qrLoginToken,
             'account_status' => 'active'
         ]
     ]);

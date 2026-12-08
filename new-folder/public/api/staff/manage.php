@@ -7,8 +7,11 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
 
 AuthGuard::requireHeadLibrarian();
+SchemaMigrator::ensureQrLoginTokens($pdo);
 
 $allowedRoles = [
     'Head Librarian',
@@ -20,7 +23,7 @@ $allowedRoles = [
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $stmt = $pdo->query("
-            SELECT id, employee_id, full_name, email, role, status, created_at
+            SELECT id, employee_id, full_name, email, role, status, qr_login_token, created_at
             FROM admins
             ORDER BY FIELD(role, 'Head Librarian', 'System Administrator', 'Circulation Desk Officer', 'Cataloger'), id ASC
         ");
@@ -82,6 +85,26 @@ try {
         $pdo->prepare("INSERT INTO circulation_audit_logs (action_type, student_number, book_title, details) VALUES (?, ?, ?, ?)")
             ->execute(['ADMIN_PASSWORD_RESET', $actorEmpId, $target['full_name'], "Head Librarian reset password for {$target['employee_id']}"]);
         echo json_encode(['status' => 'success', 'message' => "Password updated for {$target['full_name']} ({$target['employee_id']})."]);
+        exit;
+    }
+
+    if ($action === 'regenerate_qr') {
+        $newQrToken = QrTokenHelper::generateToken();
+        $pdo->prepare("UPDATE admins SET qr_login_token = ? WHERE id = ?")->execute([$newQrToken, $staffId]);
+        $pdo->prepare("INSERT INTO circulation_audit_logs (action_type, student_number, book_title, details) VALUES (?, ?, ?, ?)")
+            ->execute(['STAFF_QR_REGEN', $actorEmpId, $target['full_name'], "Regenerated Staff QR Pass for {$target['employee_id']}"]);
+        echo json_encode([
+            'status' => 'success',
+            'message' => "New Staff QR Pass generated for {$target['full_name']}.",
+            'data' => [
+                'id' => $staffId,
+                'employee_id' => $target['employee_id'],
+                'full_name' => $target['full_name'],
+                'role' => $target['role'],
+                'status' => $target['status'],
+                'qr_login_token' => $newQrToken
+            ]
+        ]);
         exit;
     }
 

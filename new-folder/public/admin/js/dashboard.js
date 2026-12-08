@@ -90,6 +90,7 @@
         mobile: serverSession.mobile || currentUser.mobile || '',
         course: serverSession.course || currentUser.course,
         yearLevel: serverSession.yearLevel || currentUser.yearLevel,
+        qrLoginToken: serverSession.qrLoginToken || currentUser.qrLoginToken || '',
         campus: serverSession.campus || currentUser.campus
       };
     }
@@ -248,28 +249,74 @@
       }
     }
 
-    // 5. Generate Official Student Digital QR ID Pass
+    // 5. Generate Official Student Digital QR ID & Login Pass
     const studentQrContainer = document.getElementById('studentQrContainer');
-    if (studentQrContainer && typeof QRCode !== 'undefined') {
-      studentQrContainer.innerHTML = '';
-      const generalPayload = JSON.stringify({
-        type: 'CVSU_STUDENT_ID',
-        studentNo: currentUser.studentNumber,
-        name: studentNameDisplay,
-        course: currentUser.course || 'BS Information Technology',
-        yearLevel: currentUser.yearLevel || '3rd Year',
-        campus: 'Imus Campus'
-      });
+    function renderStudentQrPass() {
+      if (!studentQrContainer || typeof QRCode === 'undefined') return;
+      const qrPassUtils = window.CvsuQrPassUtils;
+      const generalPayloadObj = qrPassUtils
+        ? qrPassUtils.buildStudentPayload({ ...currentUser, fullName: studentNameDisplay })
+        : {
+            type: 'CVSU_STUDENT_ID',
+            studentNo: currentUser.studentNumber,
+            name: studentNameDisplay,
+            course: currentUser.course || 'BS Information Technology',
+            yearLevel: currentUser.yearLevel || '3rd Year',
+            campus: 'Imus Campus',
+            ...(currentUser.qrLoginToken ? { loginToken: currentUser.qrLoginToken } : {})
+          };
 
-      new QRCode(studentQrContainer, {
-        text: generalPayload,
-        width: 175,
-        height: 175,
-        correctLevel: 1,
-        colorDark: '#065f46',
-        colorLight: '#ffffff'
-      });
+      if (qrPassUtils) {
+        qrPassUtils.renderQrToBox(studentQrContainer, generalPayloadObj, 175, '#065f46');
+      } else {
+        studentQrContainer.innerHTML = '';
+        new QRCode(studentQrContainer, {
+          text: JSON.stringify(generalPayloadObj),
+          width: 175,
+          height: 175,
+          correctLevel: 1,
+          colorDark: '#065f46',
+          colorLight: '#ffffff'
+        });
+      }
     }
+    renderStudentQrPass();
+
+    function getStudentPassConfig() {
+      const qrPassUtils = window.CvsuQrPassUtils;
+      if (!qrPassUtils) return null;
+      return {
+        qrPassUtils,
+        payload: qrPassUtils.buildStudentPayload({ ...currentUser, fullName: studentNameDisplay }),
+        cardOpts: {
+          headerTitle: 'CvSU IMUS LIBRARY PASS',
+          subHeader: 'Digital Student ID & QR Sign-In Pass',
+          primaryId: currentUser.studentNumber,
+          fullName: studentNameDisplay,
+          metaLine: `${currentUser.course || 'Student'} • ${currentUser.yearLevel || ''}`.trim(),
+          darkColor: '#065f46',
+          accentColor: '#00875a'
+        }
+      };
+    }
+
+    document.getElementById('downloadStudentQrBtn')?.addEventListener('click', function () {
+      const cfg = getStudentPassConfig();
+      if (!cfg) return;
+      const ok = cfg.qrPassUtils.downloadPassPng(
+        cfg.payload,
+        cfg.cardOpts,
+        `cvsu-student-qr-${currentUser.studentNumber}.png`
+      );
+      if (ok) showToast('Student QR Pass PNG downloaded!', 'success');
+    });
+
+    document.getElementById('printStudentQrBtn')?.addEventListener('click', function () {
+      const cfg = getStudentPassConfig();
+      if (!cfg) return;
+      const ok = cfg.qrPassUtils.printPassCard(cfg.payload, cfg.cardOpts);
+      if (!ok) showToast('Allow popups to print QR Pass.', 'error');
+    });
 
     // 5B. Sync Student Personal Circulation Stats, Due Today Banner, Active Loans & Catalog
     function syncCirculationDashboard() {

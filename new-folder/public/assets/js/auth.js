@@ -285,6 +285,7 @@
             mobile: data.mobile || '',
             course: data.course || 'BS Information Technology',
             yearLevel: data.yearLevel || '1st Year',
+            qrLoginToken: data.qrLoginToken || '',
             campus: data.campus || 'Imus Campus'
           },
           'user/pages/dashboard.html',
@@ -303,6 +304,7 @@
             fullName: data.fullName || 'Library Staff',
             email: data.email || rawUsername,
             role: data.role || 'Head Librarian',
+            qrLoginToken: data.qrLoginToken || '',
             campus: data.campus || 'Imus Campus'
           },
           'admin/admin-dashboard.html',
@@ -439,6 +441,200 @@
           passInput.classList.add('is-invalid');
           setTimeout(() => passInput.classList.remove('is-invalid'), 2000);
         }, 400);
+      });
+
+      // QR Code Login Method (Supports both Student & Staff QR Passes via Camera or Upload)
+      const tabPasswordBtn = document.getElementById('tabPasswordLogin');
+      const tabQrBtn = document.getElementById('tabQrLogin');
+      const qrLoginSection = document.getElementById('qrLoginSection');
+      const loginQrFrame = document.getElementById('loginQrFrame');
+      const loginQrVideo = document.getElementById('loginQrVideo');
+      const loginQrStatus = document.getElementById('loginQrStatus');
+      const startLoginCamBtn = document.getElementById('startLoginCamBtn');
+      const loginQrFileInput = document.getElementById('loginQrFileInput');
+
+      let loginCamStream = null;
+      let loginScanRaf = null;
+      let isLoginScanning = false;
+      let isQrAuthenticating = false;
+      let lastQrAttempt = '';
+      let lastQrAttemptAt = 0;
+
+      function setLoginQrStatus(msg) {
+        if (loginQrStatus) loginQrStatus.textContent = msg;
+      }
+
+      function stopLoginCamera(keepStatus = false) {
+        isLoginScanning = false;
+        if (loginScanRaf) {
+          cancelAnimationFrame(loginScanRaf);
+          loginScanRaf = null;
+        }
+        if (loginCamStream) {
+          loginCamStream.getTracks().forEach(t => t.stop());
+          loginCamStream = null;
+        }
+        if (loginQrVideo) loginQrVideo.srcObject = null;
+        if (loginQrFrame) loginQrFrame.classList.remove('camera-live');
+        if (startLoginCamBtn) startLoginCamBtn.textContent = 'Scan with Camera';
+        if (!keepStatus) setLoginQrStatus('Ready for Student or Staff QR Pass.');
+      }
+
+      window.addEventListener('pagehide', () => stopLoginCamera(true));
+      window.addEventListener('pageshow', () => stopLoginCamera(true));
+
+      function switchLoginMode(mode) {
+        const useQr = mode === 'qr';
+        if (tabPasswordBtn) {
+          tabPasswordBtn.classList.toggle('active', !useQr);
+          tabPasswordBtn.setAttribute('aria-selected', useQr ? 'false' : 'true');
+        }
+        if (tabQrBtn) {
+          tabQrBtn.classList.toggle('active', useQr);
+          tabQrBtn.setAttribute('aria-selected', useQr ? 'true' : 'false');
+        }
+        if (useQr) {
+          loginForm.setAttribute('hidden', '');
+          if (qrLoginSection) qrLoginSection.removeAttribute('hidden');
+        } else {
+          stopLoginCamera();
+          if (qrLoginSection) qrLoginSection.setAttribute('hidden', '');
+          loginForm.removeAttribute('hidden');
+          document.getElementById('studentNumber')?.focus();
+        }
+      }
+
+      tabPasswordBtn?.addEventListener('click', () => switchLoginMode('password'));
+      tabQrBtn?.addEventListener('click', () => switchLoginMode('qr'));
+
+      async function submitQrLoginPayload(qrPayload) {
+        const cleaned = String(qrPayload || '').trim();
+        if (!cleaned || isQrAuthenticating) return;
+
+        if (!IS_HTTP) {
+          showToast('QR Code sign-in requires Apache/MySQL via XAMPP.', 'error');
+          setLoginQrStatus('Open the portal via http://localhost/... to use QR Code Login.');
+          return;
+        }
+
+        isQrAuthenticating = true;
+        setLoginQrStatus('Verifying QR Pass...');
+        try {
+          const res = await fetch(`${PUBLIC_BASE}api/auth/qrLogin.php`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qrPayload: cleaned })
+          });
+          const json = await res.json().catch(() => null);
+          if (res.ok && json && json.status === 'success' && json.data) {
+            stopLoginCamera(true);
+            if (json.userType === 'admin') {
+              storeAdminAndRedirect(json.data, json.data.employeeId);
+            } else {
+              storeStudentAndRedirect(json.data, json.data.studentNumber);
+            }
+            return;
+          }
+          const errMsg = (json && json.message) || 'Invalid QR Pass. Please try again.';
+          setLoginQrStatus(errMsg);
+          showToast(errMsg, 'error');
+        } catch (err) {
+          setLoginQrStatus('Network error while verifying QR Pass.');
+          showToast('Network error while verifying QR Pass.', 'error');
+        } finally {
+          isQrAuthenticating = false;
+        }
+      }
+
+      async function startLoginCamera() {
+        if (isLoginScanning) {
+          stopLoginCamera();
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showToast('Camera is not supported on this browser. Upload a QR Pass image instead.', 'error');
+          return;
+        }
+        try {
+          setLoginQrStatus('Starting camera...');
+          try {
+            loginCamStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+            });
+          } catch (constraintErr) {
+            loginCamStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          }
+          if (!loginQrVideo) return;
+          loginQrVideo.srcObject = loginCamStream;
+          await loginQrVideo.play();
+          isLoginScanning = true;
+          if (loginQrFrame) loginQrFrame.classList.add('camera-live');
+          if (startLoginCamBtn) startLoginCamBtn.textContent = 'Stop Camera';
+          setLoginQrStatus('Point your Student or Staff QR Pass at the camera...');
+
+          const decoder = window.CvsuQrDecode;
+          const detector = decoder ? await decoder.initQrBarcodeDetector() : null;
+          let lastCheck = 0;
+          let frameCount = 0;
+
+          async function scanFrame(ts) {
+            if (!isLoginScanning) return;
+            try {
+              const now = ts || Date.now();
+              if (!isQrAuthenticating && loginQrVideo.readyState >= loginQrVideo.HAVE_CURRENT_DATA && loginQrVideo.videoWidth > 0 && now - lastCheck >= 130) {
+                lastCheck = now;
+                frameCount++;
+                let raw = decoder ? decoder.decodeCameraFrame(loginQrVideo, frameCount) : null;
+                if (!raw && detector && frameCount % 2 === 0) {
+                  try {
+                    const hits = await detector.detect(loginQrVideo);
+                    if (hits && hits.length > 0) raw = hits[0].rawValue;
+                  } catch (bdErr) {}
+                }
+                if (raw) {
+                  const clockNow = Date.now();
+                  if (raw !== lastQrAttempt || (clockNow - lastQrAttemptAt) > 2500) {
+                    lastQrAttempt = raw;
+                    lastQrAttemptAt = clockNow;
+                    await submitQrLoginPayload(raw);
+                  }
+                }
+              }
+            } catch (err) {}
+            if (isLoginScanning) loginScanRaf = requestAnimationFrame(scanFrame);
+          }
+          loginScanRaf = requestAnimationFrame(scanFrame);
+        } catch (err) {
+          stopLoginCamera(true);
+          setLoginQrStatus('Camera permission denied or unavailable. Use Upload QR Image.');
+          showToast('Camera unavailable. You can upload your QR Pass PNG instead.', 'info');
+        }
+      }
+
+      startLoginCamBtn?.addEventListener('click', startLoginCamera);
+
+      loginQrFileInput?.addEventListener('change', async function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        setLoginQrStatus('Reading QR image...');
+        try {
+          const decoded = window.CvsuQrDecode
+            ? await window.CvsuQrDecode.decodeUploadedQrFile(file)
+            : null;
+          if (decoded) {
+            await submitQrLoginPayload(decoded);
+          } else {
+            const msg = 'Could not detect a QR code in that image. Upload a clearer QR Pass PNG.';
+            setLoginQrStatus(msg);
+            showToast(msg, 'error');
+          }
+        } catch (err) {
+          setLoginQrStatus('Invalid image file selected.');
+          showToast(err.message || 'Invalid image file selected.', 'error');
+        } finally {
+          loginQrFileInput.value = '';
+        }
       });
     }
 
@@ -780,6 +976,7 @@
                 dob,
                 course: resData.data?.course || course,
                 yearLevel: resData.data?.yearLevel || yearLevel,
+                qrLoginToken: resData.data?.qrLoginToken || '',
                 campus: 'Imus Campus',
                 borrowedBooks: []
               };

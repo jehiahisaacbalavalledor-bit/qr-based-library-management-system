@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureQrLoginTokens($pdo);
 
 try {
     $stmt = $pdo->query("
@@ -23,6 +24,7 @@ try {
             s.year_level,
             s.campus,
             s.account_status,
+            s.qr_login_token,
             s.archived_at,
             s.created_at,
             (

@@ -206,30 +206,21 @@ if ($baseUrl !== '') {
     $pdo->prepare("DELETE FROM admins WHERE employee_id = ?")->execute([$smokeEmp]);
     $pdo->prepare("DELETE FROM circulation_audit_logs WHERE student_number = ?")->execute([$smokeEmp]);
 
-    // Student full registration test
+    // Public student registration is blocked (Staff-Only module enforcement)
     $smokeSno = '2026' . substr((string) time(), -5);
     $stuRegCookies = [];
-    $stuReg = httpCall('POST', "{$baseUrl}/api/auth/register.php", [
+    $pubStuReg = httpCall('POST', "{$baseUrl}/api/auth/register.php", [
         'studentNumber'   => $smokeSno,
-        'fullName'        => 'Smoke Test Student',
+        'fullName'        => 'Unauthorized Self Reg',
         'course'          => 'BS Computer Science',
         'yearLevel'       => '2nd Year',
-        'email'           => "smoke{$smokeSno}@cvsu.edu.ph",
+        'email'           => "unauth{$smokeSno}@cvsu.edu.ph",
         'mobile'          => '09179998888',
         'dob'             => '2005-03-14',
         'password'        => 'StudentTest123!',
         'confirmPassword' => 'StudentTest123!'
     ], $stuRegCookies);
-    assertTrue(
-        $stuReg['status'] === 200
-        && ($stuReg['json']['status'] ?? '') === 'success'
-        && ($stuReg['json']['data']['fullName'] ?? '') === 'Smoke Test Student'
-        && ($stuReg['json']['data']['course'] ?? '') === 'BS Computer Science',
-        'Student registration stores fullName, course, yearLevel, and sets session',
-        $stuReg['raw']
-    );
-    $pdo->prepare("DELETE FROM students WHERE student_number = ?")->execute([$smokeSno]);
-    $pdo->prepare("DELETE FROM circulation_audit_logs WHERE student_number = ?")->execute([$smokeSno]);
+    assertTrue($pubStuReg['status'] === 401, 'Unauthenticated POST /api/auth/register.php blocked with 401', "got {$pubStuReg['status']}");
 
     // Student Auth & RBAC
     $stuCookies = [];
@@ -294,6 +285,29 @@ if ($baseUrl !== '') {
     ], $admCookies);
     assertTrue($admLogin['status'] === 200 && ($admLogin['json']['status'] ?? '') === 'success', 'Valid Head Librarian login succeeds');
 
+    // Staff-only student registration test (POST /api/students/create.php)
+    $staffStuCreate = httpCall('POST', "{$baseUrl}/api/students/create.php", [
+        'studentNumber' => $smokeSno,
+        'fullName'      => 'Smoke Test Student',
+        'course'        => 'BS Computer Science',
+        'yearLevel'     => '2nd Year',
+        'email'         => "smoke{$smokeSno}@cvsu.edu.ph",
+        'mobileNumber'  => '09179998888',
+        'dateOfBirth'   => '2005-03-14',
+        'password'      => 'StudentTest123!'
+    ], $admCookies);
+    assertTrue(
+        $staffStuCreate['status'] === 200
+        && ($staffStuCreate['json']['status'] ?? '') === 'success'
+        && ($staffStuCreate['json']['data']['full_name'] ?? '') === 'Smoke Test Student'
+        && ($staffStuCreate['json']['data']['course'] ?? '') === 'BS Computer Science'
+        && !empty($staffStuCreate['json']['data']['qr_login_token']),
+        'Staff student registration stores full_name, course, year_level, and generates qr_login_token',
+        $staffStuCreate['raw']
+    );
+    $pdo->prepare("DELETE FROM students WHERE student_number = ?")->execute([$smokeSno]);
+    $pdo->prepare("DELETE FROM circulation_audit_logs WHERE student_number = ?")->execute([$smokeSno]);
+
     $smokeRef = 'SMK-' . substr((string) time(), -6);
     $borrow = httpCall('POST', "{$baseUrl}/api/circulation/borrow.php", [
         'studentNumber'   => '202410002',
@@ -347,9 +361,80 @@ if ($baseUrl !== '') {
         'book_inventory report includes Accession No. and Classification'
     );
 
-    // Cleanup synthetic smoke transaction, fines & audit entries
+    // QR Login & Staff/Student Token Tests
+    $badQrLogin = httpCall('POST', "{$baseUrl}/api/auth/qrLogin.php", [
+        'qrPayload' => json_encode(['type' => 'CVSU_STUDENT_ID', 'studentNo' => '202410001'])
+    ], $anonCookies);
+    assertTrue($badQrLogin['status'] === 401, 'QR login without verified token blocked with 401', "got {$badQrLogin['status']}");
+
+    $smokeQrEmp = 'QRSMK-' . substr((string) time(), -4);
+    $staffCreateResp = httpCall('POST', "{$baseUrl}/api/auth/adminRegister.php", [
+        'employeeId'      => $smokeQrEmp,
+        'fullName'        => 'QR Smoke Staff',
+        'email'           => strtolower($smokeQrEmp) . '@cvsu.edu.ph',
+        'role'            => 'Circulation Desk Officer',
+        'password'        => 'StaffQrTest123!',
+        'confirmPassword' => 'StaffQrTest123!'
+    ], $admCookies);
+    $staffQrToken = $staffCreateResp['json']['data']['qrLoginToken'] ?? '';
+    assertTrue(
+        $staffCreateResp['status'] === 200
+        && ($staffCreateResp['json']['status'] ?? '') === 'success'
+        && $staffQrToken !== '',
+        'Adding staff via Head Librarian generates active qrLoginToken',
+        $staffCreateResp['raw']
+    );
+
+    $qrStaffCookies = [];
+    $staffQrLogin = httpCall('POST', "{$baseUrl}/api/auth/qrLogin.php", [
+        'qrPayload' => json_encode([
+            'type'       => 'CVSU_STAFF_QR',
+            'employeeId' => $smokeQrEmp,
+            'role'       => 'Circulation Desk Officer',
+            'loginToken' => $staffQrToken
+        ])
+    ], $qrStaffCookies);
+    assertTrue(
+        $staffQrLogin['status'] === 200
+        && ($staffQrLogin['json']['status'] ?? '') === 'success'
+        && ($staffQrLogin['json']['userType'] ?? '') === 'admin'
+        && ($staffQrLogin['json']['data']['employeeId'] ?? '') === $smokeQrEmp,
+        'Staff QR login authenticates Circulation Desk Officer session',
+        $staffQrLogin['raw']
+    );
+    httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $qrStaffCookies);
+
+    // Student QR login test using active student qr_login_token
+    $stuTokenCheck = [];
+    $stuPwLogin = httpCall('POST', "{$baseUrl}/api/auth/login.php", [
+        'studentNumber' => '202410001',
+        'password'      => 'Password123!'
+    ], $stuTokenCheck);
+    $stuQrToken = $stuPwLogin['json']['data']['qrLoginToken'] ?? '';
+    httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $stuTokenCheck);
+
+    $qrStuCookies = [];
+    $stuQrLogin = httpCall('POST', "{$baseUrl}/api/auth/qrLogin.php", [
+        'qrPayload' => json_encode([
+            'type'       => 'CVSU_STUDENT_ID',
+            'studentNo'  => '202410001',
+            'loginToken' => $stuQrToken
+        ])
+    ], $qrStuCookies);
+    assertTrue(
+        $stuQrLogin['status'] === 200
+        && ($stuQrLogin['json']['status'] ?? '') === 'success'
+        && ($stuQrLogin['json']['userType'] ?? '') === 'student'
+        && ($stuQrLogin['json']['data']['studentNumber'] ?? '') === '202410001',
+        'Student QR login authenticates student session',
+        $stuQrLogin['raw']
+    );
+    httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $qrStuCookies);
+
+    // Cleanup synthetic smoke transaction, fines, staff QR test record & audit entries
     $pdo->prepare("DELETE FROM borrow_transactions WHERE transaction_code = ?")->execute([$smokeRef]);
-    $pdo->prepare("DELETE FROM circulation_audit_logs WHERE details LIKE ?")->execute(["%{$smokeRef}%"]);
+    $pdo->prepare("DELETE FROM admins WHERE employee_id = ?")->execute([$smokeQrEmp]);
+    $pdo->prepare("DELETE FROM circulation_audit_logs WHERE details LIKE ? OR student_number = ?")->execute(["%{$smokeRef}%", $smokeQrEmp]);
 
     httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $admCookies);
 }

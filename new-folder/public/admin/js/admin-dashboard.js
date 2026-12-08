@@ -2,6 +2,65 @@
   'use strict';
   const SESSION_ADMIN_KEY = 'cvsu_library_current_admin';
   const STORAGE_BOOKS_KEY = 'cvsu_library_catalog_books';
+  let cachedStaffList = [];
+  let activeQrModalContext = null;
+
+  function openAccountQrPassModal(kind, record, opts = {}) {
+    const modal = document.getElementById('accountQrPassModal');
+    const titleEl = document.getElementById('accountQrModalTitle');
+    const badgeEl = document.getElementById('accountQrBadgeType');
+    const boxEl = document.getElementById('accountQrCanvasBox');
+    const idEl = document.getElementById('accountQrModalId');
+    const nameEl = document.getElementById('accountQrModalName');
+    const metaEl = document.getElementById('accountQrModalMeta');
+    const warnEl = document.getElementById('accountQrStatusNote');
+    const regenBtn = document.getElementById('regenAccountQrBtn');
+    const qrPassUtils = window.CvsuQrPassUtils;
+    if (!modal || !boxEl || !record) return;
+
+    const isStaff = kind === 'staff';
+    const primaryId = isStaff
+      ? (record.employeeId || record.employee_id || '')
+      : (record.studentNumber || record.student_number || '');
+    const fullName = record.fullName || record.full_name || '';
+    const subMeta = isStaff
+      ? (record.role || 'Circulation Desk Officer')
+      : `${record.course || 'BS Information Technology'} • ${record.yearLevel || record.year_level || '1st Year'}`;
+    const statusVal = isStaff ? (record.status || 'active') : (record.account_status || 'active');
+    const payload = qrPassUtils
+      ? (isStaff ? qrPassUtils.buildStaffPayload(record) : qrPassUtils.buildStudentPayload(record))
+      : {};
+
+    activeQrModalContext = {
+      kind,
+      record: { ...record },
+      isSelf: Boolean(opts.isSelf),
+      payload,
+      cardOpts: {
+        headerTitle: isStaff ? 'CvSU IMUS STAFF QR PASS' : 'CvSU IMUS STUDENT QR PASS',
+        subHeader: isStaff ? 'Staff & Librarian Sign-In Pass' : 'Digital Library ID & QR Sign-In Pass',
+        primaryId,
+        fullName,
+        metaLine: subMeta,
+        darkColor: isStaff ? '#0f766e' : '#065f46',
+        accentColor: '#00875a'
+      },
+      filename: `cvsu-${isStaff ? 'staff' : 'student'}-qr-${String(primaryId).replace(/[^A-Za-z0-9_-]/g, '')}.png`
+    };
+
+    if (titleEl) titleEl.textContent = isStaff ? 'Staff Login QR Pass' : 'Student Library & Login QR Pass';
+    if (badgeEl) badgeEl.textContent = isStaff ? 'STAFF QR LOGIN PASS' : 'DIGITAL STUDENT QR PASS';
+    if (idEl) idEl.textContent = primaryId || '-';
+    if (nameEl) nameEl.textContent = fullName || '-';
+    if (metaEl) metaEl.textContent = subMeta || '-';
+    if (warnEl) warnEl.classList.toggle('visible', statusVal !== 'active');
+    if (regenBtn) regenBtn.style.display = isStaff ? 'inline-block' : 'none';
+
+    if (qrPassUtils) {
+      qrPassUtils.renderQrToBox(boxEl, payload, 180, activeQrModalContext.cardOpts.darkColor);
+    }
+    modal.classList.add('active');
+  }
 
   function showToast(msg, type = 'info') {
     const c = document.getElementById('toastContainer');
@@ -955,6 +1014,7 @@
           <td><span style="font-weight:700;font-size:11.5px;color:${statusColor};text-transform:uppercase;">${escHtml(s.account_status)}</span></td>
           <td>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn-tbl-sm btn-student-qr btn-qr-accent" data-sno="${escHtml(s.student_number)}">QR Pass</button>
               <button type="button" class="btn-tbl-sm btn-clearance-student" data-sno="${escHtml(s.student_number)}" style="color:#0f766e;border-color:#99f6e4;">Clearance</button>
               <button type="button" class="btn-tbl-sm btn-edit-student" data-sno="${escHtml(s.student_number)}">Edit</button>
               ${isArchived
@@ -965,6 +1025,13 @@
         </tr>
       `;
     }).join('');
+
+    tbody.querySelectorAll('.btn-student-qr').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const stu = cachedStudents.find(x => x.student_number === this.getAttribute('data-sno'));
+        if (stu) openAccountQrPassModal('student', stu);
+      });
+    });
 
     tbody.querySelectorAll('.btn-clearance-student').forEach(btn => {
       btn.addEventListener('click', function() {
@@ -1042,23 +1109,24 @@
     });
   }
 
-  // Register Student Modal (Librarian)
-  const registerStudentModal = document.getElementById('registerStudentModal');
+  // Staff-Only Student Registration Module
   const registerStudentForm = document.getElementById('registerStudentForm');
   document.getElementById('openRegisterStudentBtn')?.addEventListener('click', () => {
-    if (registerStudentForm) registerStudentForm.reset();
-    registerStudentModal?.classList.add('active');
-  });
-  document.getElementById('closeRegisterStudentBtn')?.addEventListener('click', () => registerStudentModal?.classList.remove('active'));
-  document.getElementById('cancelRegisterStudentBtn')?.addEventListener('click', () => registerStudentModal?.classList.remove('active'));
-  registerStudentModal?.addEventListener('click', (e) => {
-    if (e.target === registerStudentModal) registerStudentModal.classList.remove('active');
+    const navBtn = document.querySelector('.admin-nav-btn[data-admin-view="student-register"]');
+    if (navBtn) navBtn.click();
+    document.getElementById('regStudentNumber')?.focus();
   });
   registerStudentForm?.addEventListener('submit', async function(e) {
     e.preventDefault();
     const engine = window.CvsuCirculationEngine;
     if (!engine || !engine.API_BASE) {
       showToast('Registering a student requires an active server connection.', 'error');
+      return;
+    }
+    const mobileVal = document.getElementById('regStudentMobile').value.trim();
+    if (!/^09\d{9}$/.test(mobileVal)) {
+      showToast('Mobile number must be 11 digits starting with 09 (e.g. 09171234567).', 'error');
+      document.getElementById('regStudentMobile')?.focus();
       return;
     }
     const submitBtn = document.getElementById('submitRegisterStudentBtn');
@@ -1073,17 +1141,19 @@
         dateOfBirth: document.getElementById('regStudentDob').value,
         fullName: document.getElementById('regStudentName').value.trim(),
         email: document.getElementById('regStudentEmail').value.trim(),
-        mobileNumber: document.getElementById('regStudentMobile').value.trim(),
+        mobileNumber: mobileVal,
         course: document.getElementById('regStudentCourse').value.trim(),
         yearLevel: document.getElementById('regStudentYear').value,
         password: document.getElementById('regStudentPassword').value
       });
       showToast(res.message, res.ok ? 'success' : 'error');
       if (res.ok) {
-        registerStudentModal.classList.remove('active');
         registerStudentForm.reset();
         await loadStudents();
         render();
+        if (res.data) {
+          openAccountQrPassModal('student', res.data);
+        }
       }
     } finally {
       if (submitBtn) {
@@ -1201,8 +1271,17 @@
         temp.style.left = '-9999px';
         document.body.appendChild(temp);
         try {
+          const batchPayload = window.CvsuQrPassUtils
+            ? window.CvsuQrPassUtils.buildStudentPayload(stu)
+            : {
+                type: 'CVSU_STUDENT_QR',
+                studentNo: stu.student_number,
+                name: stu.full_name,
+                course: stu.course,
+                ...(stu.qr_login_token ? { loginToken: stu.qr_login_token } : {})
+              };
           new QRCode(temp, {
-            text: JSON.stringify({ type: 'CVSU_STUDENT_QR', studentNo: stu.student_number, name: stu.full_name, course: stu.course }),
+            text: JSON.stringify(batchPayload),
             width: 110,
             height: 110,
             correctLevel: 1,
@@ -1366,7 +1445,8 @@
           employeeId: sessionData.employee_id || prev.employeeId,
           fullName: sessionData.full_name || prev.fullName,
           email: sessionData.email || prev.email || '',
-          role: sessionData.role || prev.role
+          role: sessionData.role || prev.role,
+          qrLoginToken: sessionData.qrLoginToken || prev.qrLoginToken || ''
         }));
       }
       isHeadLibrarian = ['Head Librarian', 'Library Admin', 'Admin', 'System Administrator'].includes(sessionData.role);
@@ -1399,6 +1479,95 @@
     if (verifiedRole) {
       applyRoleLabels(verifiedRole);
     }
+
+    // Account QR Pass Modal Controls (Staff & Student)
+    const accountQrModal = document.getElementById('accountQrPassModal');
+    const closeAccountQrModal = () => accountQrModal?.classList.remove('active');
+    document.getElementById('closeAccountQrBtn')?.addEventListener('click', closeAccountQrModal);
+    document.getElementById('closeAccountQrFooterBtn')?.addEventListener('click', closeAccountQrModal);
+    accountQrModal?.addEventListener('click', (e) => {
+      if (e.target === accountQrModal) closeAccountQrModal();
+    });
+
+    document.getElementById('downloadAccountQrBtn')?.addEventListener('click', function() {
+      if (!activeQrModalContext || !window.CvsuQrPassUtils) return;
+      const ok = window.CvsuQrPassUtils.downloadPassPng(
+        activeQrModalContext.payload,
+        activeQrModalContext.cardOpts,
+        activeQrModalContext.filename
+      );
+      if (ok) showToast('QR Pass PNG downloaded!', 'success');
+    });
+
+    document.getElementById('printAccountQrBtn')?.addEventListener('click', function() {
+      if (!activeQrModalContext || !window.CvsuQrPassUtils) return;
+      const ok = window.CvsuQrPassUtils.printPassCard(
+        activeQrModalContext.payload,
+        activeQrModalContext.cardOpts
+      );
+      if (!ok) showToast('Allow popups to print QR Pass.', 'error');
+    });
+
+    document.getElementById('regenAccountQrBtn')?.addEventListener('click', async function() {
+      if (!activeQrModalContext || activeQrModalContext.kind !== 'staff') return;
+      const eng = window.CvsuCirculationEngine;
+      if (!eng || !eng.API_BASE) return;
+      const btn = this;
+      btn.disabled = true;
+      try {
+        let json;
+        if (activeQrModalContext.isSelf) {
+          const res = await fetch(`${eng.API_BASE}auth/regenerateQr.php`, {
+            method: 'POST',
+            credentials: 'same-origin'
+          });
+          json = await res.json();
+          if (res.ok && json.status === 'success') {
+            const token = json.data?.qrLoginToken || '';
+            const cur = getAdmin();
+            cur.qrLoginToken = token;
+            sessionStorage.setItem(SESSION_ADMIN_KEY, JSON.stringify(cur));
+            if (verifiedSession) verifiedSession.qrLoginToken = token;
+            activeQrModalContext.record.qrLoginToken = token;
+            openAccountQrPassModal('staff', activeQrModalContext.record, { isSelf: true });
+          }
+        } else {
+          const res = await fetch(`${eng.API_BASE}staff/manage.php`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'regenerate_qr', id: Number(activeQrModalContext.record.id) })
+          });
+          json = await res.json();
+          if (res.ok && json.status === 'success' && json.data) {
+            openAccountQrPassModal('staff', json.data);
+            await loadStaffAccounts();
+          }
+        }
+        showToast(json?.message || 'Staff QR updated.', json?.status === 'success' ? 'success' : 'error');
+      } catch (err) {
+        showToast('Network error while regenerating QR Pass.', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('openMyStaffQrBtn')?.addEventListener('click', function() {
+      const adm = getAdmin();
+      const selfRecord = {
+        id: verifiedSession?.user_id || adm.id || 0,
+        employeeId: verifiedSession?.employee_id || adm.employeeId,
+        fullName: verifiedSession?.full_name || adm.fullName,
+        role: verifiedSession?.role || adm.role,
+        status: verifiedSession?.status || 'active',
+        qrLoginToken: verifiedSession?.qrLoginToken || adm.qrLoginToken || ''
+      };
+      if (!selfRecord.qrLoginToken) {
+        showToast('Sign in via active server to load your Staff QR Pass.', 'error');
+        return;
+      }
+      openAccountQrPassModal('staff', selfRecord, { isSelf: true });
+    });
     const bookSearchInp = document.getElementById('adminBookSearchInput');
     const bookCatSel = document.getElementById('adminBookCategoryFilter');
     const bookAvailSel = document.getElementById('adminBookAvailFilter');
@@ -1604,8 +1773,9 @@
         const res = await fetch(`${engine.API_BASE}staff/manage.php`, { credentials: 'same-origin' });
         const json = await res.json();
         if (json.status !== 'success') return;
+        cachedStaffList = json.data || [];
         const roleOpts = ['Head Librarian', 'Circulation Desk Officer'];
-        tbody.innerHTML = json.data.map(st => {
+        tbody.innerHTML = cachedStaffList.map(st => {
           const rowRoles = roleOpts.includes(st.role) ? roleOpts : [...roleOpts, st.role];
           return `
           <tr data-staff-id="${Number(st.id)}">
@@ -1624,6 +1794,7 @@
             </td>
             <td>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn-tbl-sm btn-staff-qr btn-qr-accent" data-id="${Number(st.id)}">QR Pass</button>
                 <button type="button" class="btn-tbl-sm btn-save-staff" data-id="${Number(st.id)}" style="color:#16a34a;">Save</button>
                 <button type="button" class="btn-tbl-sm btn-reset-staff-pwd" data-id="${Number(st.id)}" data-emp="${esc(st.employee_id)}" style="color:#0284c7;border-color:#bae6fd;">Reset Pwd</button>
                 <button type="button" class="btn-tbl-sm btn-del-staff" data-id="${Number(st.id)}" style="color:#dc2626;border-color:#fecaca;">Remove</button>
@@ -1632,6 +1803,14 @@
           </tr>
         `;
         }).join('');
+
+        tbody.querySelectorAll('.btn-staff-qr').forEach(btn => {
+          btn.addEventListener('click', function() {
+            const id = Number(this.getAttribute('data-id'));
+            const st = cachedStaffList.find(x => Number(x.id) === id);
+            if (st) openAccountQrPassModal('staff', st);
+          });
+        });
 
         tbody.querySelectorAll('.btn-save-staff').forEach(btn => {
           btn.addEventListener('click', async function() {
@@ -1761,6 +1940,12 @@
           registerStaffForm.reset();
           closeRegisterStaffModal();
           await loadStaffAccounts();
+          if (json.data) {
+            openAccountQrPassModal('staff', {
+              ...json.data,
+              qr_login_token: json.data.qrLoginToken || ''
+            });
+          }
         } catch (err) {
           showToast('Network error while creating staff account.', 'error');
         } finally {

@@ -7,6 +7,33 @@ class SchemaMigrator
 {
     private static bool $phase3Checked = false;
     private static bool $phase5Checked = false;
+    private static bool $qrTokensChecked = false;
+
+    public static function ensureQrLoginTokens(PDO $pdo): void
+    {
+        if (self::$qrTokensChecked) {
+            return;
+        }
+        self::$qrTokensChecked = true;
+
+        try {
+            foreach (['admins' => 'status', 'students' => 'account_status'] as $table => $afterCol) {
+                $cols = [];
+                $stmt = $pdo->query("SHOW COLUMNS FROM {$table}");
+                foreach ($stmt->fetchAll() as $col) {
+                    $cols[$col['Field']] = true;
+                }
+                if (!isset($cols['qr_login_token'])) {
+                    $pdo->exec("ALTER TABLE {$table} ADD COLUMN qr_login_token VARCHAR(64) NULL UNIQUE AFTER {$afterCol}");
+                }
+            }
+            require_once __DIR__ . '/QrTokenHelper.php';
+            QrTokenHelper::backfillMissingTokens($pdo, 'admins');
+            QrTokenHelper::backfillMissingTokens($pdo, 'students');
+        } catch (Throwable $e) {
+            // Non-fatal fallback
+        }
+    }
 
     public static function ensurePhase5(PDO $pdo): void
     {

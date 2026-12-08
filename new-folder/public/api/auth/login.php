@@ -8,6 +8,8 @@ session_start();
 
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -32,6 +34,7 @@ if (empty($cleanStudentNo) || empty($password)) {
 }
 
 try {
+    SchemaMigrator::ensureQrLoginTokens($pdo);
     $stmt = $pdo->prepare("SELECT * FROM students WHERE REPLACE(REPLACE(student_number, '-', ''), ' ', '') = ? LIMIT 1");
     $stmt->execute([$cleanStudentNo]);
     $student = $stmt->fetch();
@@ -62,6 +65,7 @@ try {
         $_SESSION['student_id'] = $student['id'];
         $_SESSION['student_number'] = $student['student_number'];
         $_SESSION['full_name'] = $student['full_name'];
+        $qrLoginToken = QrTokenHelper::ensureRowToken($pdo, 'students', (int) $student['id'], $student['qr_login_token'] ?? null);
 
         echo json_encode([
             'status' => 'success',
@@ -74,6 +78,7 @@ try {
                 'mobile' => $student['mobile_number'] ?? '',
                 'course' => $student['course'] ?? 'BS Information Technology',
                 'yearLevel' => $student['year_level'] ?? '1st Year',
+                'qrLoginToken' => $qrLoginToken,
                 'campus' => $student['campus'] ?? 'Imus Campus'
             ]
         ]);

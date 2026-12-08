@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS `admins` (
   `role` ENUM('Head Librarian', 'Circulation Desk Officer', 'Cataloger', 'System Administrator') DEFAULT 'Head Librarian',
   `password_hash` VARCHAR(255) NOT NULL,
   `status` ENUM('active', 'inactive') DEFAULT 'active',
+  `qr_login_token` VARCHAR(64) NULL UNIQUE,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS `students` (
   `date_of_birth` DATE NOT NULL,
   `password_hash` VARCHAR(255) NOT NULL,
   `account_status` ENUM('active', 'suspended', 'graduated', 'archived') NOT NULL DEFAULT 'active',
+  `qr_login_token` VARCHAR(64) NULL UNIQUE,
   `archived_at` DATETIME DEFAULT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin &amp; Librarian Console | Cavite State University - Imus Campus</title>
-  <link rel="stylesheet" href="css/admin-dashboard.css?v=5">
+  <link rel="stylesheet" href="css/admin-dashboard.css?v=7">
   <link rel="icon" type="image/svg+xml" href="../assets/images/logo.svg">
 </head>
 <body>
@@ -79,6 +79,14 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
             </span>
             <span class="admin-nav-label">Students</span>
+          </button>
+        </li>
+        <li>
+          <button type="button" class="admin-nav-btn" data-admin-view="student-register">
+            <span class="admin-nav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+            </span>
+            <span class="admin-nav-label">Student Registration</span>
           </button>
         </li>
         <li>
@@ -658,6 +666,78 @@
           </div>
         </section>
 
+        <!-- Staff-Only Module: Student Registration -->
+        <section class="admin-card security-card-limit" id="studentRegistrationSection">
+          <div class="admin-card-header">
+            <div>
+              <h3>Student Account Registration</h3>
+              <div class="card-subtitle">Staff-only module to register new student borrowers and generate their Digital QR ID &amp; Sign-In Pass.</div>
+            </div>
+            <div class="header-actions">
+              <button type="button" class="btn-tbl-sm" data-jump-view="students">View Student Borrowers</button>
+            </div>
+          </div>
+          <div class="admin-card-body">
+            <form id="registerStudentForm" class="password-stack">
+              <div class="modal-grid-2">
+                <div>
+                  <label for="regStudentNumber" class="field-label">Student Number</label>
+                  <input type="text" id="regStudentNumber" class="form-ctrl-sm" required placeholder="e.g. 202610042">
+                </div>
+                <div>
+                  <label for="regStudentDob" class="field-label">Date of Birth</label>
+                  <input type="date" id="regStudentDob" class="form-ctrl-sm" min="1920-01-01" max="2026-12-31" required value="2005-01-15">
+                </div>
+              </div>
+              <div>
+                <label for="regStudentName" class="field-label">Full Name</label>
+                <input type="text" id="regStudentName" class="form-ctrl-sm" required placeholder="e.g. Juan C. Dela Cruz">
+              </div>
+              <div class="modal-grid-wide">
+                <div>
+                  <label for="regStudentCourse" class="field-label">Course / Program</label>
+                  <select id="regStudentCourse" class="form-ctrl-sm" required>
+                    <option value="BS Information Technology">BS Information Technology</option>
+                    <option value="BS Computer Science">BS Computer Science</option>
+                    <option value="BS Business Management">BS Business Management</option>
+                    <option value="BS Hospitality Management">BS Hospitality Management</option>
+                    <option value="BS Office Administration">BS Office Administration</option>
+                    <option value="BS Secondary Education">BS Secondary Education</option>
+                    <option value="BS Psychology">BS Psychology</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="regStudentYear" class="field-label">Year Level</label>
+                  <select id="regStudentYear" class="form-ctrl-sm" required>
+                    <option value="1st Year">1st Year</option>
+                    <option value="2nd Year">2nd Year</option>
+                    <option value="3rd Year">3rd Year</option>
+                    <option value="4th Year">4th Year</option>
+                  </select>
+                </div>
+              </div>
+              <div class="modal-grid-2">
+                <div>
+                  <label for="regStudentEmail" class="field-label">Email Address</label>
+                  <input type="email" id="regStudentEmail" class="form-ctrl-sm" required placeholder="name@cvsu.edu.ph">
+                </div>
+                <div>
+                  <label for="regStudentMobile" class="field-label">Mobile Number</label>
+                  <input type="tel" id="regStudentMobile" class="form-ctrl-sm" maxlength="11" required placeholder="09XXXXXXXXX">
+                </div>
+              </div>
+              <div>
+                <label for="regStudentPassword" class="field-label">Initial Password (min 8 chars)</label>
+                <input type="password" id="regStudentPassword" class="form-ctrl-sm" minlength="8" required value="Password123!" placeholder="Minimum 8 characters">
+              </div>
+              <div class="header-actions">
+                <button type="submit" class="btn-green" id="submitRegisterStudentBtn">Register Student &amp; Generate QR Pass</button>
+                <button type="reset" class="btn-tbl-sm" id="resetRegisterStudentBtn">Clear Form</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
         <!-- Reservations Hold Queue -->
         <section class="admin-card" id="reservationsQueueSection">
           <div class="admin-card-header">
@@ -1074,8 +1154,9 @@
                 <label for="adminProfEmail" class="field-label">Institutional Email</label>
                 <input type="email" id="adminProfEmail" class="form-ctrl-sm" required placeholder="e.g. admin@cvsu.edu.ph">
               </div>
-              <div>
+              <div class="header-actions">
                 <button type="submit" class="btn-green" id="adminSaveProfileBtn">Update Profile</button>
+                <button type="button" class="btn-tbl-sm btn-qr-accent" id="openMyStaffQrBtn">My Staff QR Pass</button>
               </div>
             </form>
 
@@ -1367,67 +1448,6 @@
     </div>
   </div>
 
-  <!-- Modal: Register New Student (Librarian) -->
-  <div class="modal-overlay" id="registerStudentModal">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h4 class="modal-title">Register New Library User (Student)</h4>
-        <button type="button" class="modal-close-btn" id="closeRegisterStudentBtn">&times;</button>
-      </div>
-      <form id="registerStudentForm">
-        <div class="modal-body">
-          <div class="modal-grid-2">
-            <div class="form-group">
-              <label for="regStudentNumber" class="form-label">Student Number</label>
-              <input type="text" id="regStudentNumber" class="form-control" required placeholder="e.g. 202610042">
-            </div>
-            <div class="form-group">
-              <label for="regStudentDob" class="form-label">Date of Birth</label>
-              <input type="date" id="regStudentDob" class="form-control" required value="2005-01-15">
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="regStudentName" class="form-label">Full Name</label>
-            <input type="text" id="regStudentName" class="form-control" required placeholder="e.g. Ana Maria L. Reyes">
-          </div>
-          <div class="modal-grid-2">
-            <div class="form-group">
-              <label for="regStudentEmail" class="form-label">Institutional Email</label>
-              <input type="email" id="regStudentEmail" class="form-control" required placeholder="ana.reyes@cvsu.edu.ph">
-            </div>
-            <div class="form-group">
-              <label for="regStudentMobile" class="form-label">Mobile Number</label>
-              <input type="text" id="regStudentMobile" class="form-control" required placeholder="09171234567">
-            </div>
-          </div>
-          <div class="modal-grid-wide">
-            <div class="form-group">
-              <label for="regStudentCourse" class="form-label">Course / Program</label>
-              <input type="text" id="regStudentCourse" class="form-control" required placeholder="BS Information Technology">
-            </div>
-            <div class="form-group">
-              <label for="regStudentYear" class="form-label">Year Level</label>
-              <select id="regStudentYear" class="form-control">
-                <option value="1st Year">1st Year</option>
-                <option value="2nd Year">2nd Year</option>
-                <option value="3rd Year">3rd Year</option>
-                <option value="4th Year">4th Year</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-group">
-            <label for="regStudentPassword" class="form-label">Initial Password (min 8 chars)</label>
-            <input type="password" id="regStudentPassword" class="form-control" minlength="8" required value="Password123!">
-          </div>
-        </div>
-        <div class="modal-footer">
-          <button type="button" class="btn-tbl-sm" id="cancelRegisterStudentBtn">Cancel</button>
-          <button type="submit" class="btn-green" id="submitRegisterStudentBtn">Register Student</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- Modal: Confirm Database Restore -->
   <div class="modal-overlay" id="restoreConfirmModal">
     <div class="modal-dialog">
@@ -1593,9 +1613,45 @@
     </div>
   </div>
 
+  <!-- Modal: Staff / Student Login & ID QR Pass -->
+  <div class="modal-overlay" id="accountQrPassModal">
+    <div class="modal-dialog modal-dialog-sm">
+      <div class="modal-header">
+        <h4 class="modal-title" id="accountQrModalTitle">Account Login QR Pass</h4>
+        <button type="button" class="modal-close-btn" id="closeAccountQrBtn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="qr-pass-card">
+          <div class="qr-pass-card-top">
+            <div class="qr-pass-card-title">Cavite State University &bull; Imus Campus</div>
+            <div class="qr-pass-card-sub" id="accountQrBadgeType">STAFF QR LOGIN PASS</div>
+          </div>
+          <div class="qr-pass-canvas-wrap" id="accountQrCanvasBox"></div>
+          <div class="qr-pass-details">
+            <div class="qr-pass-id" id="accountQrModalId">-</div>
+            <div class="qr-pass-name" id="accountQrModalName">-</div>
+            <div class="qr-pass-meta" id="accountQrModalMeta">-</div>
+          </div>
+          <div class="qr-pass-status-warn" id="accountQrStatusNote">
+            Account status is inactive. Activate this account before scanning this QR Pass to sign in.
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer qr-pass-footer">
+        <button type="button" class="btn-tbl-sm" id="regenAccountQrBtn">Regenerate QR</button>
+        <div class="qr-pass-footer-right">
+          <button type="button" class="btn-tbl-sm btn-qr-accent" id="downloadAccountQrBtn">Download PNG</button>
+          <button type="button" class="btn-green" id="printAccountQrBtn">Print Pass</button>
+          <button type="button" class="btn-tbl-sm" id="closeAccountQrFooterBtn">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="../assets/vendor/qrcode/qrcode.min.js"></script>
+  <script src="../assets/js/qr-pass-utils.js?v=1"></script>
   <script src="../assets/js/route-guard.js"></script>
   <script src="../assets/js/circulation-engine.js?v=2"></script>
-  <script src="js/admin-dashboard.js?v=10"></script>
+  <script src="js/admin-dashboard.js?v=12"></script>
 </body>
 </html>

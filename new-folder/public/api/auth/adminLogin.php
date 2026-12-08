@@ -9,6 +9,8 @@ session_start();
 
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -38,6 +40,7 @@ if (empty($username) || empty($password)) {
 }
 
 try {
+    SchemaMigrator::ensureQrLoginTokens($pdo);
     // Search by normalized employee_id or email
     $stmt = $pdo->prepare("
         SELECT * FROM admins 
@@ -90,6 +93,8 @@ try {
             // Ignore audit log error if table is not yet migrated
         }
 
+        $qrLoginToken = QrTokenHelper::ensureRowToken($pdo, 'admins', (int) $admin['id'], $admin['qr_login_token'] ?? null);
+
         echo json_encode([
             'status' => 'success',
             'message' => 'Admin authentication successful! Loading Admin Console...',
@@ -99,6 +104,7 @@ try {
                 'fullName' => $admin['full_name'],
                 'email' => $admin['email'],
                 'role' => $admin['role'],
+                'qrLoginToken' => $qrLoginToken,
                 'campus' => 'Imus Campus'
             ]
         ]);

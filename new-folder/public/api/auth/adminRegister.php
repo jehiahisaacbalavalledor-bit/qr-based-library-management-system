@@ -9,6 +9,8 @@ session_start();
 
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -83,6 +85,7 @@ if (!$isHeadLibrarianSession && in_array($role, ['Head Librarian', 'System Admin
 $initialStatus = $isHeadLibrarianSession ? 'active' : 'inactive';
 
 try {
+    SchemaMigrator::ensureQrLoginTokens($pdo);
     // Check for existing employee ID or email
     $cleanEmpId = preg_replace('/[\s-]/', '', strtolower($employeeId));
     $checkStmt = $pdo->prepare("
@@ -112,13 +115,14 @@ try {
     // Hash password with bcrypt
     // Hash password with bcrypt
     $passwordHash = password_hash($password, PASSWORD_BCRYPT);
+    $qrLoginToken = QrTokenHelper::generateToken();
 
     // Insert new staff member (public self-registration stays inactive until Head Librarian activates it)
     $insertStmt = $pdo->prepare("
-        INSERT INTO admins (employee_id, full_name, email, role, password_hash, status)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO admins (employee_id, full_name, email, role, password_hash, status, qr_login_token)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     ");
-    $insertStmt->execute([$employeeId, $fullName, $email, $role, $passwordHash, $initialStatus]);
+    $insertStmt->execute([$employeeId, $fullName, $email, $role, $passwordHash, $initialStatus, $qrLoginToken]);
 
     $newAdminId = $pdo->lastInsertId();
 
@@ -145,6 +149,7 @@ try {
                 'email' => $email,
                 'role' => $role,
                 'status' => $initialStatus,
+                'qrLoginToken' => $qrLoginToken,
                 'campus' => 'Imus Campus'
             ]
         ]);
@@ -162,6 +167,7 @@ try {
             'email' => $email,
             'role' => $role,
             'status' => $initialStatus,
+            'qrLoginToken' => $qrLoginToken,
             'campus' => 'Imus Campus'
         ]
     ]);
