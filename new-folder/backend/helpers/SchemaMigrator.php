@@ -5,9 +5,57 @@
  */
 class SchemaMigrator
 {
+    private static bool $baseSchemaChecked = false;
     private static bool $phase3Checked = false;
     private static bool $phase5Checked = false;
     private static bool $qrTokensChecked = false;
+
+    public static function ensureBaseSchema(PDO $pdo): void
+    {
+        if (self::$baseSchemaChecked) {
+            return;
+        }
+        self::$baseSchemaChecked = true;
+
+        try {
+            $hasAdmins = $pdo->query("SHOW TABLES LIKE 'admins'")->fetch();
+            if ($hasAdmins) {
+                return;
+            }
+
+            $schemaPath = __DIR__ . '/../../database/schema.sql';
+            if (!is_file($schemaPath)) {
+                return;
+            }
+
+            $rawSql = (string) file_get_contents($schemaPath);
+            $lines = preg_split('/\r?\n/', $rawSql);
+            $cleanLines = [];
+            foreach ($lines as $line) {
+                if (preg_match('/^\s*--/', $line)) {
+                    continue;
+                }
+                $cleanLines[] = $line;
+            }
+            $statements = preg_split('/;\s*(?:\r?\n|$)/', implode("\n", $cleanLines));
+            foreach ($statements as $stmtSql) {
+                $stmtSql = trim($stmtSql);
+                if ($stmtSql === '') {
+                    continue;
+                }
+                if (preg_match('/^(CREATE\s+DATABASE|USE|DROP\s+TABLE|SET\s+FOREIGN_KEY_CHECKS)\b/i', $stmtSql)) {
+                    continue;
+                }
+                $pdo->exec($stmtSql);
+            }
+
+            self::ensurePhase3($pdo);
+            self::ensurePhase5($pdo);
+            self::ensureQrLoginTokens($pdo);
+        } catch (Throwable $e) {
+            // Non-fatal fallback if schema bootstrap fails or runs concurrently
+        }
+    }
 
     public static function ensureQrLoginTokens(PDO $pdo): void
     {

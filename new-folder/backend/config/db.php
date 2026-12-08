@@ -1,7 +1,7 @@
 <?php
 /**
  * Database Connection Configuration (MySQL / PDO)
- * Reads optional environment variables or backend/config/.env.php overrides,
+ * Reads environment variables (CVSU_DB_* or Railway MYSQL*) or backend/config/.env.php,
  * falling back cleanly to default XAMPP / local MySQL settings.
  */
 header('Content-Type: application/json; charset=utf-8');
@@ -15,20 +15,44 @@ if (is_file($envFile)) {
     }
 }
 
-$host     = getenv('CVSU_DB_HOST') ?: ($envOverrides['CVSU_DB_HOST'] ?? 'localhost');
-$dbname   = getenv('CVSU_DB_NAME') ?: ($envOverrides['CVSU_DB_NAME'] ?? 'cvsu_library_db');
-$username = getenv('CVSU_DB_USER') ?: ($envOverrides['CVSU_DB_USER'] ?? 'root');
+if (!function_exists('cvsuEnvConfig')) {
+    function cvsuEnvConfig(string $primaryKey, ?string $cloudFallbackKey, array $overrides, string $default): string
+    {
+        $val = getenv($primaryKey);
+        if ($val !== false && $val !== '') {
+            return $val;
+        }
+        if ($cloudFallbackKey !== null) {
+            $cloudVal = getenv($cloudFallbackKey);
+            if ($cloudVal !== false && $cloudVal !== '') {
+                return $cloudVal;
+            }
+        }
+        if (array_key_exists($primaryKey, $overrides) && $overrides[$primaryKey] !== '') {
+            return (string) $overrides[$primaryKey];
+        }
+        return $default;
+    }
+}
+
+$host     = cvsuEnvConfig('CVSU_DB_HOST', 'MYSQLHOST', $envOverrides, 'localhost');
+$port     = cvsuEnvConfig('CVSU_DB_PORT', 'MYSQLPORT', $envOverrides, '3306');
+$dbname   = cvsuEnvConfig('CVSU_DB_NAME', 'MYSQLDATABASE', $envOverrides, 'cvsu_library_db');
+$username = cvsuEnvConfig('CVSU_DB_USER', 'MYSQLUSER', $envOverrides, 'root');
 $password = getenv('CVSU_DB_PASS');
 if ($password === false) {
-    $password = $envOverrides['CVSU_DB_PASS'] ?? '';
+    $cloudPass = getenv('MYSQLPASSWORD');
+    $password = ($cloudPass !== false) ? $cloudPass : ($envOverrides['CVSU_DB_PASS'] ?? '');
 }
 
 try {
-    $pdo = new PDO("mysql:host={$host};dbname={$dbname};charset=utf8mb4", $username, $password, [
+    $pdo = new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $username, $password, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
+    require_once __DIR__ . '/../helpers/SchemaMigrator.php';
+    SchemaMigrator::ensureBaseSchema($pdo);
 } catch (PDOException $e) {
     // Fail gracefully with JSON message if MySQL is unreachable
     echo json_encode([
