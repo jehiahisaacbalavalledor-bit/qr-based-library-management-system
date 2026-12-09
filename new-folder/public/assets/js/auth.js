@@ -447,6 +447,8 @@
       }
 
       // QR Code Login Method (Supports both Student & Staff QR Passes via Camera)
+      const tabPasswordBtn = document.getElementById('tabPasswordLogin');
+      const tabQrBtn = document.getElementById('tabQrLogin');
       const loginQrFrame = document.getElementById('loginQrFrame');
       const loginQrVideo = document.getElementById('loginQrVideo');
       const loginQrStatus = document.getElementById('loginQrStatus');
@@ -481,6 +483,30 @@
 
       window.addEventListener('pagehide', () => stopLoginCamera(true));
       window.addEventListener('pageshow', () => stopLoginCamera(true));
+
+      function switchLoginMode(mode) {
+        const useQr = mode === 'qr';
+        if (tabPasswordBtn) {
+          tabPasswordBtn.classList.toggle('active', !useQr);
+          tabPasswordBtn.setAttribute('aria-selected', useQr ? 'false' : 'true');
+        }
+        if (tabQrBtn) {
+          tabQrBtn.classList.toggle('active', useQr);
+          tabQrBtn.setAttribute('aria-selected', useQr ? 'true' : 'false');
+        }
+        if (useQr) {
+          if (loginForm) loginForm.setAttribute('hidden', '');
+          if (qrLoginSection) qrLoginSection.removeAttribute('hidden');
+        } else {
+          stopLoginCamera();
+          if (qrLoginSection) qrLoginSection.setAttribute('hidden', '');
+          if (loginForm) loginForm.removeAttribute('hidden');
+          document.getElementById('studentNumber')?.focus();
+        }
+      }
+
+      tabPasswordBtn?.addEventListener('click', () => switchLoginMode('password'));
+      tabQrBtn?.addEventListener('click', () => switchLoginMode('qr'));
 
       async function submitQrLoginPayload(qrPayload) {
         const cleaned = String(qrPayload || '').trim();
@@ -528,7 +554,7 @@
           return;
         }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          showToast('Camera is not supported on this browser.', 'error');
+          showToast('Camera is not supported on this browser. Please sign in with ID & Password.', 'error');
           return;
         }
         try {
@@ -583,7 +609,7 @@
         } catch (err) {
           stopLoginCamera(true);
           setLoginQrStatus('Camera permission denied or unavailable.');
-          showToast('Camera unavailable. Please allow camera access and try again.', 'info');
+          showToast('Camera unavailable. Allow camera access or sign in with ID & Password.', 'info');
         }
       }
 
