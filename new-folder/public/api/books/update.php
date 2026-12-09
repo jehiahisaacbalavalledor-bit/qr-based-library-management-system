@@ -7,9 +7,11 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -47,6 +49,7 @@ try {
     }
 
     $category       = trim($input['category'] ?? $existing['category']);
+    $collectionType = CvsuFormatHelper::normalizeCollectionType($input['collectionType'] ?? $input['collection_type'] ?? ($existing['collection_type'] ?? 'circulation'));
     $accessionNo    = trim($input['accessionNumber'] ?? $input['accession_number'] ?? $existing['accession_number']);
     $isbn           = trim($input['isbn'] ?? $existing['isbn'] ?? '');
     $callNo         = trim($input['callNumber'] ?? $input['call_number'] ?? $existing['call_number']);
@@ -85,6 +88,7 @@ try {
         SET title = ?,
             author = ?,
             category = ?,
+            collection_type = ?,
             accession_number = ?,
             isbn = ?,
             call_number = ?,
@@ -102,6 +106,7 @@ try {
         $title,
         $author,
         $category,
+        $collectionType,
         $accessionNo !== '' ? $accessionNo : $existing['accession_number'],
         $isbn !== '' ? $isbn : null,
         $callNo,
@@ -126,6 +131,7 @@ try {
             'title'                 => $title,
             'author'                => $author,
             'category'              => $category,
+            'collection_type'       => $collectionType,
             'isbn'                  => $isbn !== '' ? $isbn : null,
             'call_number'           => $callNo,
             'shelf_location'        => $shelfLocation !== '' ? $shelfLocation : null,

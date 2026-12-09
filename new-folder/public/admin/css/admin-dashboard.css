@@ -823,6 +823,268 @@ body.admin-sidebar-collapsed .admin-main-wrap {
   font-weight: 600;
 }
 
+.report-signatories-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.desk-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.desk-kpi-pill {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.desk-kpi-pill span {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.desk-kpi-pill strong {
+  font-size: 18px;
+  color: #0f766e;
+  font-weight: 800;
+}
+
+.desk-log-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+/* Official CvSU Excel-Style Monthly Report Sheet Preview */
+.cvsu-report-preview-wrap {
+  overflow-x: auto;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 18px;
+}
+
+.cvsu-official-sheet {
+  color: #0f172a;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 11.5px;
+}
+
+.cvsu-official-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.cvsu-official-header img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.cvsu-official-header-text {
+  line-height: 1.3;
+  font-size: 12px;
+}
+
+.cvsu-official-header-text .univ-name {
+  font-weight: 800;
+  font-size: 14px;
+  letter-spacing: 0.3px;
+}
+
+.cvsu-official-header-text .campus-name {
+  font-weight: 700;
+  font-size: 12.5px;
+}
+
+.cvsu-official-header-text .office-name {
+  font-weight: 800;
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+
+.cvsu-official-title-block {
+  text-align: center;
+  margin-bottom: 10px;
+}
+
+.cvsu-official-title-block h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.cvsu-official-title-block .sub-title {
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.cvsu-official-period {
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.cvsu-official-period span {
+  color: #b91c1c;
+  border-bottom: 1px solid #0f172a;
+  padding: 0 8px 1px 4px;
+}
+
+.cvsu-grid-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+  margin-bottom: 8px;
+}
+
+.cvsu-grid-table th,
+.cvsu-grid-table td {
+  border: 1px solid #334155;
+  padding: 4px 5px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cvsu-grid-table td.date-cell,
+.cvsu-grid-table td.left-cell {
+  text-align: left;
+  font-weight: 600;
+}
+
+.cvsu-grid-table thead tr.hdr-yellow th {
+  background: #fef08a;
+  font-weight: 800;
+}
+
+.cvsu-grid-table thead tr.hdr-cyan th {
+  background: #a5f3fc;
+  font-weight: 700;
+  font-size: 9.5px;
+}
+
+.cvsu-grid-table thead tr.hdr-sub th {
+  background: #fef9c3;
+  font-weight: 700;
+  font-size: 9.5px;
+}
+
+.cvsu-grid-table tbody tr.stripe-row td {
+  background: #f1f5f9;
+}
+
+.cvsu-grid-table tfoot tr.row-subtotal td {
+  background: #fed7aa;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.cvsu-grid-table tfoot tr.row-total td {
+  background: #fef08a;
+  font-weight: 800;
+  color: #b91c1c;
+}
+
+.cvsu-grid-table td.val-red,
+.cvsu-grid-table th.val-red {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.cvsu-grand-total-note {
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 800;
+  margin: 2px 0 12px;
+}
+
+.cvsu-summary-top-kpis {
+  margin: 0 auto 14px;
+  max-width: 340px;
+  font-size: 11.5px;
+}
+
+.cvsu-summary-top-row {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid #475569;
+  padding: 3px 0;
+  font-weight: 700;
+}
+
+.cvsu-summary-top-row span.kpi-num {
+  color: #b91c1c;
+  min-width: 60px;
+  text-align: center;
+}
+
+.cvsu-summary-panels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.cvsu-summary-panels > .cvsu-panel-box {
+  flex: 1 1 220px;
+}
+
+.cvsu-official-signatories {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin-top: 22px;
+  font-size: 11.5px;
+}
+
+.cvsu-sign-label {
+  margin-bottom: 24px;
+}
+
+.cvsu-sign-name {
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.cvsu-sign-title {
+  font-size: 11px;
+  color: #334155;
+}
+
+@media (max-width: 960px) {
+  .report-signatories-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .desk-kpi-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .csv-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1117,6 +1379,7 @@ body.admin-sidebar-collapsed .admin-main-wrap {
 .dashboard-container:not([data-admin-section="logs"]) #transactionLogsSection { display: none; }
 .dashboard-container:not([data-admin-section="students"]) #studentsManagementSection { display: none; }
 .dashboard-container:not([data-admin-section="student-register"]) #studentRegistrationSection { display: none; }
+.dashboard-container:not([data-admin-section="desk-logs"]) #deskServiceLogsSection { display: none; }
 .dashboard-container:not([data-admin-section="reservations"]) #reservationsQueueSection { display: none; }
 .dashboard-container:not([data-admin-section="notifications"]) #notificationsAdminSection { display: none; }
 .dashboard-container:not([data-admin-section="tutorials"]) #adminTutorialsSection { display: none; }

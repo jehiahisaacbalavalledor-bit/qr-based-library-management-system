@@ -51,6 +51,12 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
     ]);
+    try {
+        // Align MySQL NOW()/CURRENT_TIMESTAMP/HOUR() with Asia/Manila (UTC+8) for library schedule reports
+        $pdo->exec("SET time_zone = '+08:00'");
+    } catch (Throwable $tzEx) {
+        // Ignore if database user lacks timezone privilege
+    }
     require_once __DIR__ . '/../helpers/SchemaMigrator.php';
     SchemaMigrator::ensureBaseSchema($pdo);
 } catch (PDOException $e) {

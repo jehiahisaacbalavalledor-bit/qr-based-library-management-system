@@ -883,6 +883,46 @@
     return { ok: false, message: json.message || 'Could not delete student.' };
   }
 
+  async function listServiceLogsRemote(params = {}) {
+    if (!API_BASE) return { ok: false, offline: true, data: [], counts: {} };
+    const qs = new URLSearchParams(params).toString();
+    const res = await fetch(`${API_BASE}services/logs.php${qs ? '?' + qs : ''}`, { credentials: 'same-origin' });
+    const json = await res.json();
+    if (json.status === 'success') {
+      return { ok: true, data: json.data || [], counts: json.counts || {} };
+    }
+    return { ok: false, message: json.message || 'Could not load service logs.', data: [], counts: {} };
+  }
+
+  async function logServiceRemote(payload) {
+    if (!API_BASE) return { ok: false, offline: true };
+    const res = await fetch(`${API_BASE}services/logs.php`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+    if (json.status === 'success') {
+      return { ok: true, message: json.message, count: json.count || 1 };
+    }
+    return { ok: false, message: json.message || 'Could not log library service.' };
+  }
+
+  async function deleteServiceLogRemote(id) {
+    if (!API_BASE) return { ok: false, offline: true };
+    const res = await fetch(`${API_BASE}services/logs.php`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ _method: 'DELETE', id })
+    });
+    const json = await res.json();
+    return json.status === 'success'
+      ? { ok: true, message: json.message }
+      : { ok: false, message: json.message || 'Could not remove log entry.' };
+  }
+
   global.CvsuCirculationEngine = {
     MAX_ACTIVE_BOOKS,
     FINE_RATE_PER_DAY,
@@ -919,6 +959,9 @@
     updateStudentRemote,
     deleteStudentRemote,
     archiveStudentRemote,
-    updateAdminProfileRemote
+    updateAdminProfileRemote,
+    listServiceLogsRemote,
+    logServiceRemote,
+    deleteServiceLogRemote
   };
 })(window);

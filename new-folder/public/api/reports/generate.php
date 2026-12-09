@@ -8,16 +8,21 @@ require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/FineEngine.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuReportBuilder.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
-$type    = trim($_GET['type'] ?? 'daily_borrowing');
-$date    = trim($_GET['date'] ?? date('Y-m-d'));
-$month   = trim($_GET['month'] ?? date('Y-m'));
-$from    = trim($_GET['from'] ?? date('Y-m-01'));
-$to      = trim($_GET['to'] ?? date('Y-m-d'));
-$student = trim($_GET['student'] ?? '');
+$type      = trim($_GET['type'] ?? 'daily_borrowing');
+$breakdown = strtolower(trim($_GET['breakdown'] ?? 'summary'));
+$date      = trim($_GET['date'] ?? date('Y-m-d'));
+$month     = trim($_GET['month'] ?? date('Y-m'));
+$yearRaw   = (int) ($_GET['year'] ?? date('Y'));
+$year      = ($yearRaw >= 2020 && $yearRaw <= 2099) ? $yearRaw : (int) date('Y');
+$from      = trim($_GET['from'] ?? date('Y-m-01'));
+$to        = trim($_GET['to'] ?? date('Y-m-d'));
+$student   = trim($_GET['student'] ?? '');
 
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
     $date = date('Y-m-d');
@@ -33,6 +38,19 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
 }
 
 try {
+    if (CvsuReportBuilder::supports($type)) {
+        $built = CvsuReportBuilder::build($pdo, $type, $breakdown, $month, $year);
+        echo json_encode([
+            'status'   => 'success',
+            'title'    => $built['title'],
+            'subtitle' => $built['subtitle'],
+            'columns'  => $built['columns'],
+            'rows'     => $built['rows'],
+            'sheet'    => $built['sheet'],
+        ]);
+        exit;
+    }
+
     $holidays = FineEngine::getHolidays($pdo);
     $columns = [];
     $rows = [];

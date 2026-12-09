@@ -10,6 +10,7 @@ USE `cvsu_library_db`;
 
 -- Drop tables in proper foreign key dependency order if resetting
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `library_service_logs`;
 DROP TABLE IF EXISTS `notifications`;
 DROP TABLE IF EXISTS `library_announcements`;
 DROP TABLE IF EXISTS `book_copies`;
@@ -67,6 +68,7 @@ CREATE TABLE IF NOT EXISTS `students` (
   `email` VARCHAR(120) NOT NULL UNIQUE,
   `mobile_number` VARCHAR(15) NOT NULL,
   `course` VARCHAR(100) NOT NULL DEFAULT 'BS Information Technology',
+  `patron_type` ENUM('student', 'faculty', 'staff', 'visitor', 'grad_school') NOT NULL DEFAULT 'student',
   `year_level` ENUM('1st Year', '2nd Year', '3rd Year', '4th Year') NOT NULL DEFAULT '1st Year',
   `campus` VARCHAR(100) NOT NULL DEFAULT 'Imus Campus',
   `date_of_birth` DATE NOT NULL,
@@ -93,6 +95,7 @@ CREATE TABLE IF NOT EXISTS `books` (
   `title` VARCHAR(255) NOT NULL,
   `author` VARCHAR(255) NOT NULL,
   `category` VARCHAR(100) NOT NULL,
+  `collection_type` ENUM('circulation', 'reference', 'filipiniana', 'fiction', 'special_collection', 'periodical') NOT NULL DEFAULT 'circulation',
   `publisher` VARCHAR(150) DEFAULT NULL,
   `publication_year` YEAR DEFAULT NULL,
   `total_copies` INT NOT NULL DEFAULT 1,
@@ -118,6 +121,7 @@ CREATE TABLE IF NOT EXISTS `borrow_transactions` (
   `loan_type` ENUM('1_day', '2_days', '3_days', 'overnight') NOT NULL DEFAULT '3_days',
   `renewal_count` INT NOT NULL DEFAULT 0,
   `actual_return_date` DATE DEFAULT NULL,
+  `returned_at` DATETIME DEFAULT NULL,
   `return_status` ENUM('borrowed', 'returned', 'overdue', 'lost', 'damaged') NOT NULL DEFAULT 'borrowed',
   `book_condition` ENUM('good', 'minor_wear', 'damaged', 'lost') NOT NULL DEFAULT 'good',
   `librarian_id` INT DEFAULT NULL,                     -- Staff who approved and released the book
@@ -231,6 +235,35 @@ CREATE TABLE IF NOT EXISTS `library_announcements` (
   `posted_by` VARCHAR(120) DEFAULT 'Library Staff',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `library_service_logs` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `service_type` ENUM(
+    'inside_reading_books',
+    'inside_reading_special',
+    'e_library',
+    'periodical_usage',
+    'library_referral',
+    'school_id_validation',
+    'library_card_application',
+    'library_login'
+  ) NOT NULL,
+  `student_id` INT DEFAULT NULL,
+  `borrower_id_no` VARCHAR(40) DEFAULT NULL,
+  `borrower_name` VARCHAR(140) DEFAULT NULL,
+  `patron_type` ENUM('student', 'faculty', 'staff', 'visitor', 'grad_school') NOT NULL DEFAULT 'student',
+  `course_code` VARCHAR(32) NOT NULL DEFAULT 'BSIT',
+  `book_id` INT DEFAULT NULL,
+  `book_code` VARCHAR(50) DEFAULT NULL,
+  `lcc_class` VARCHAR(16) DEFAULT NULL,
+  `collection_type` VARCHAR(32) DEFAULT NULL,
+  `logged_by` INT DEFAULT NULL,
+  `notes` VARCHAR(255) DEFAULT NULL,
+  `logged_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_lsl_type_date` (`service_type`, `logged_at`),
+  INDEX `idx_lsl_course` (`course_code`),
+  INDEX `idx_lsl_patron` (`patron_type`)
 ) ENGINE=InnoDB;
 
 -- =========================================================================

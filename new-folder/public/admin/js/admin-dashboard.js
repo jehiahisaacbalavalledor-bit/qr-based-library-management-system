@@ -147,6 +147,7 @@
         publicationYear: b.publication_year || '',
         marcTags: b.marc_tags || '',
         category: b.category,
+        collectionType: b.collection_type || 'circulation',
         location: b.call_number,
         shelfLocation: b.shelf_location || '',
         totalCopies: Number(b.total_copies),
@@ -495,6 +496,15 @@
         const shelfHtml = b.shelfLocation
           ? `<div style="font-size:11px;color:#0f766e;font-weight:600;">Shelf: ${escHtml(b.shelfLocation)}</div>`
           : '';
+        const colLabels = {
+          circulation: 'Circulation',
+          reference: 'Reference',
+          filipiniana: 'Filipiniana',
+          fiction: 'Fiction',
+          special_collection: 'Special Coll.',
+          periodical: 'Periodical'
+        };
+        const colBadge = colLabels[b.collectionType] || 'Circulation';
         return `
           <tr style="${isArchived ? 'opacity:0.75;' : ''}">
             <td>
@@ -504,7 +514,7 @@
             <td>${escHtml(b.isbn)}</td>
             <td><strong>${escHtml(b.title)}</strong><div style="font-size: 11.5px; color: #64748b;">${escHtml(b.author)}</div></td>
             <td>${b.publisher ? escHtml(b.publisher) : '<span style="color:#94a3b8;">N/A</span>'}<div style="font-size: 11.5px; color: #64748b;">${escHtml(b.publicationYear || '—')}</div></td>
-            <td><span class="badge-status badge-borrowed">${escHtml(b.category)}</span></td>
+            <td><span class="badge-status badge-borrowed">${escHtml(b.category)}</span><div style="font-size:10.5px;color:#0f766e;font-weight:700;margin-top:3px;">${escHtml(colBadge)}</div></td>
             <td>
               <div>${escHtml(b.location)}</div>
               ${shelfHtml}
@@ -558,6 +568,8 @@
         document.getElementById('editBookPublisher').value = b.publisher || '';
         document.getElementById('editBookYear').value = b.publicationYear || '';
         document.getElementById('editBookCategory').value = b.category;
+        const editColEl = document.getElementById('editBookCollectionType');
+        if (editColEl) editColEl.value = b.collectionType || 'circulation';
         document.getElementById('editBookCallNo').value = b.location;
         const shelfEl = document.getElementById('editBookShelfLocation');
         if (shelfEl) shelfEl.value = b.shelfLocation || '';
@@ -800,6 +812,7 @@
     const publisher = document.getElementById('newBookPublisher').value.trim();
     const pubYear = document.getElementById('newBookYear').value.trim();
     const cat = document.getElementById('newBookCategory').value;
+    const collectionType = document.getElementById('newBookCollectionType')?.value || 'circulation';
     const callNo = document.getElementById('newBookCallNo').value.trim();
     const shelfLocation = document.getElementById('newBookShelfLocation')?.value.trim() || '';
     const copies = parseInt(document.getElementById('newBookCopies').value, 10) || 1;
@@ -818,6 +831,7 @@
         publisher: publisher,
         publicationYear: pubYear,
         category: cat,
+        collectionType,
         callNumber: callNo || undefined,
         shelfLocation: shelfLocation || undefined,
         totalCopies: copies,
@@ -858,6 +872,7 @@
       publisher: publisher,
       publicationYear: pubYear,
       category: cat,
+      collectionType,
       location: callNo || ('Section ' + cat.substring(0, 3).toUpperCase()),
       totalCopies: copies,
       availableCopies: copies,
@@ -892,6 +907,7 @@
       publisher: document.getElementById('editBookPublisher').value.trim(),
       publicationYear: document.getElementById('editBookYear').value.trim(),
       category: document.getElementById('editBookCategory').value.trim(),
+      collectionType: document.getElementById('editBookCollectionType')?.value || 'circulation',
       callNumber: document.getElementById('editBookCallNo').value.trim(),
       shelfLocation: document.getElementById('editBookShelfLocation')?.value.trim() || '',
       totalCopies: parseInt(document.getElementById('editBookCopies').value, 10) || 1,
@@ -1004,9 +1020,13 @@
       const statusColor = s.account_status === 'active'
         ? '#16a34a'
         : (s.account_status === 'suspended' ? '#dc2626' : '#64748b');
+      const patronType = String(s.patron_type || 'student').toLowerCase();
+      const patronBadge = patronType !== 'student'
+        ? `<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;background:#e0f2fe;color:#0369a1;text-transform:uppercase;">${escHtml(patronType.replace('_', ' '))}</span>`
+        : '';
       return `
         <tr style="${isArchived ? 'opacity:0.75;' : ''}">
-          <td><strong style="font-family:monospace;">${escHtml(s.student_number)}</strong></td>
+          <td><strong style="font-family:monospace;">${escHtml(s.student_number)}</strong>${patronBadge}</td>
           <td><strong>${escHtml(s.full_name)}</strong><div style="font-size:11.5px;color:#64748b;">${escHtml(s.campus || 'Imus Campus')}</div></td>
           <td>${escHtml(s.course)}<div style="font-size:11.5px;color:#64748b;">${escHtml(s.year_level)}</div></td>
           <td>${escHtml(s.mobile_number)}<div style="font-size:11.5px;color:#64748b;">${escHtml(s.email)}</div></td>
@@ -1050,7 +1070,20 @@
         document.getElementById('editStudentName').value = s.full_name || '';
         document.getElementById('editStudentEmail').value = s.email || '';
         document.getElementById('editStudentMobile').value = s.mobile_number || '';
-        document.getElementById('editStudentCourse').value = s.course || '';
+        const editPatronEl = document.getElementById('editStudentPatronType');
+        if (editPatronEl) editPatronEl.value = s.patron_type || 'student';
+        const editCourseEl = document.getElementById('editStudentCourse');
+        if (editCourseEl) {
+          const courseVal = s.course || 'BS Information Technology';
+          const hasOpt = Array.from(editCourseEl.options).some(opt => opt.value === courseVal);
+          if (!hasOpt) {
+            const opt = document.createElement('option');
+            opt.value = courseVal;
+            opt.textContent = courseVal;
+            editCourseEl.appendChild(opt);
+          }
+          editCourseEl.value = courseVal;
+        }
         document.getElementById('editStudentYear').value = s.year_level || '1st Year';
         document.getElementById('editStudentModal').classList.add('active');
       });
@@ -1138,6 +1171,7 @@
     try {
       const res = await engine.createStudentRemote({
         studentNumber: document.getElementById('regStudentNumber').value.trim(),
+        patronType: document.getElementById('regStudentPatronType')?.value || 'student',
         dateOfBirth: document.getElementById('regStudentDob').value,
         fullName: document.getElementById('regStudentName').value.trim(),
         email: document.getElementById('regStudentEmail').value.trim(),
@@ -1172,6 +1206,7 @@
     if (!engine || !engine.API_BASE) return;
     const res = await engine.updateStudentRemote({
       studentNumber: document.getElementById('editStudentNumber').value.trim(),
+      patronType: document.getElementById('editStudentPatronType')?.value || 'student',
       accountStatus: document.getElementById('editStudentStatus').value,
       fullName: document.getElementById('editStudentName').value.trim(),
       email: document.getElementById('editStudentEmail').value.trim(),
@@ -1611,10 +1646,39 @@
       loadStudents();
     }
     initReportsAndCsv();
+    initDeskServiceLogs();
     initSystemAdminTools();
     initReservationsAndStaff(isHeadLibrarian);
     initInventoryAndLogs();
     initNotificationsAdmin();
+
+    // Auto-sync Patron Type & Course in Borrower Registration
+    const regPatronEl = document.getElementById('regStudentPatronType');
+    const regCourseEl = document.getElementById('regStudentCourse');
+    regPatronEl?.addEventListener('change', function() {
+      if (!regCourseEl) return;
+      if (['faculty', 'staff', 'visitor'].includes(this.value)) {
+        regCourseEl.value = 'Faculty / Staff / Visitor';
+      } else if (this.value === 'grad_school') {
+        regCourseEl.value = 'Graduate School';
+      } else if (['Graduate School', 'Faculty / Staff / Visitor'].includes(regCourseEl.value)) {
+        regCourseEl.value = 'BS Information Technology';
+      }
+    });
+    regCourseEl?.addEventListener('change', function() {
+      if (!regPatronEl) return;
+      if (this.value === 'Graduate School') regPatronEl.value = 'grad_school';
+      else if (this.value !== 'Faculty / Staff / Visitor') regPatronEl.value = 'student';
+    });
+
+    // Sync Special Collection selection -> Room Use Only checkbox convenience
+    const newColSel = document.getElementById('newBookCollectionType');
+    const newRoomChk = document.getElementById('newBookRoomUse');
+    newColSel?.addEventListener('change', function() {
+      if (newRoomChk && (this.value === 'special_collection' || this.value === 'periodical')) {
+        newRoomChk.checked = true;
+      }
+    });
 
     // Librarian Self-Service Profile Update Handler
     const adminProfileForm = document.getElementById('adminProfileForm');
@@ -2227,6 +2291,10 @@
 
   function initReportsAndCsv() {
     const typeEl = document.getElementById('reportTypeSelect');
+    const breakdownEl = document.getElementById('reportBreakdownSelect');
+    const breakdownGroup = document.getElementById('reportBreakdownGroup');
+    const yearEl = document.getElementById('reportYearInput');
+    const yearGroup = document.getElementById('reportYearGroup');
     const dateEl = document.getElementById('reportDateInput');
     const monthEl = document.getElementById('reportMonthInput');
     const fromEl = document.getElementById('reportFromInput');
@@ -2237,35 +2305,452 @@
     const fromGroup = document.getElementById('reportFromGroup');
     const toGroup = document.getElementById('reportToGroup');
     const studentGroup = document.getElementById('reportStudentGroup');
+    const sigBar = document.getElementById('reportSignatoriesBar');
+    const prepNameEl = document.getElementById('reportPreparedByName');
+    const prepTitleEl = document.getElementById('reportPreparedByTitle');
+    const certNameEl = document.getElementById('reportCertifiedByName');
+    const certTitleEl = document.getElementById('reportCertifiedByTitle');
+    const cvsuPreviewWrap = document.getElementById('cvsuOfficialPreviewWrap');
+    const genericTableWrap = document.getElementById('genericReportTableWrap');
     const thead = document.getElementById('reportPreviewThead');
     const tbody = document.getElementById('reportPreviewTbody');
     const metaBanner = document.getElementById('reportMetaBanner');
     if (!typeEl || !dateEl || !monthEl) return;
 
     const now = new Date();
-    const todayIso = now.toISOString().slice(0, 10);
+    const pad2 = n => String(n).padStart(2, '0');
+    const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
     const monthStartIso = todayIso.slice(0, 7) + '-01';
     dateEl.value = todayIso;
     monthEl.value = todayIso.slice(0, 7);
+    if (yearEl) yearEl.value = String(now.getFullYear());
     if (fromEl) fromEl.value = monthStartIso;
     if (toEl) toEl.value = todayIso;
+
+    const activeAdmin = getAdmin();
+    if (prepNameEl && !prepNameEl.value) prepNameEl.value = activeAdmin.fullName || 'Library Staff';
+    if (prepTitleEl && (!prepTitleEl.value || prepTitleEl.value === 'Library Staff')) {
+      prepTitleEl.value = activeAdmin.role || 'Library Staff';
+    }
+
+    const cvsuModeMap = {
+      cvsu_book_borrowing: [
+        { value: 'summary', label: 'SUMMARY' },
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'lcc', label: 'According to LCC' },
+        { value: 'time', label: 'According to TIME' }
+      ],
+      cvsu_book_returning: [
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'summary', label: 'SUMMARY' }
+      ],
+      cvsu_inside_reading_books: [
+        { value: 'summary', label: 'SUMMARY' },
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'lcc', label: 'According to LCC' },
+        { value: 'time', label: 'According to TIME' }
+      ],
+      cvsu_inside_reading_special: [
+        { value: 'summary', label: 'SUMMARY' },
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'time', label: 'According to TIME' }
+      ],
+      cvsu_elibrary_usage: [
+        { value: 'summary', label: 'SUMMARY' },
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'time', label: 'According to TIME' }
+      ],
+      cvsu_periodical_usage: [
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'summary', label: 'SUMMARY' }
+      ],
+      cvsu_library_referral: [
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'summary', label: 'SUMMARY' }
+      ],
+      cvsu_school_id_validation: [
+        { value: 'summary', label: 'SUMMARY' },
+        { value: 'course', label: 'According to COURSE' }
+      ],
+      cvsu_library_card: [
+        { value: 'course', label: 'According to COURSE' },
+        { value: 'summary', label: 'SUMMARY' }
+      ],
+      cvsu_library_login: []
+    };
 
     let lastReport = null;
 
     function toggleFilterInputs() {
       const t = typeEl.value;
-      const isMonthly = t === 'monthly_transactions';
+      const isCvsu = t.startsWith('cvsu_');
+      const isYearlyLogin = t === 'cvsu_library_login';
+      const isMonthly = (isCvsu && !isYearlyLogin) || t === 'monthly_transactions';
       const needsDate = t === 'daily_borrowing' || t === 'daily_return' || t === 'overdue_books';
       const needsRange = t === 'date_range_transactions' || t === 'borrower_history';
       const needsStudent = t === 'borrower_history';
+
+      const modes = cvsuModeMap[t] || [];
+      if (breakdownGroup && breakdownEl) {
+        if (isCvsu && modes.length > 0) {
+          const prev = breakdownEl.value;
+          breakdownEl.innerHTML = modes.map(m => `<option value="${escHtml(m.value)}">${escHtml(m.label)}</option>`).join('');
+          if (modes.some(m => m.value === prev)) breakdownEl.value = prev;
+          breakdownGroup.style.display = 'block';
+        } else {
+          breakdownGroup.style.display = 'none';
+        }
+      }
+      if (yearGroup) yearGroup.style.display = isYearlyLogin ? 'block' : 'none';
       if (dateGroup) dateGroup.style.display = needsDate ? 'block' : 'none';
       if (monthGroup) monthGroup.style.display = isMonthly ? 'block' : 'none';
       if (fromGroup) fromGroup.style.display = needsRange ? 'block' : 'none';
       if (toGroup) toGroup.style.display = needsRange ? 'block' : 'none';
       if (studentGroup) studentGroup.style.display = needsStudent ? 'block' : 'none';
+      if (sigBar) sigBar.style.display = isCvsu ? 'grid' : 'none';
     }
     typeEl.addEventListener('change', toggleFilterInputs);
     toggleFilterInputs();
+
+    function getLogoUrl() {
+      return new URL('../assets/images/logo.svg', window.location.href).href;
+    }
+
+    function buildCvsuSignatoriesHtml() {
+      const prepName = (prepNameEl?.value || activeAdmin.fullName || 'LIBRARY STAFF').trim();
+      const prepTitle = (prepTitleEl?.value || activeAdmin.role || 'Library Staff').trim();
+      const certName = (certNameEl?.value || 'MARVIE JOY R. SOSTINO, RL').trim();
+      const certTitle = (certTitleEl?.value || 'Campus Librarian').trim();
+      return `
+        <div class="cvsu-official-signatories">
+          <div>
+            <div class="cvsu-sign-label">Prepared by:</div>
+            <div class="cvsu-sign-name">${escHtml(prepName)}</div>
+            <div class="cvsu-sign-title">${escHtml(prepTitle)}</div>
+          </div>
+          <div>
+            <div class="cvsu-sign-label">Certified by:</div>
+            <div class="cvsu-sign-name">${escHtml(certName)}</div>
+            <div class="cvsu-sign-title">${escHtml(certTitle)}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildCvsuHeaderHtml(sheet) {
+      const logoSrc = getLogoUrl();
+      return `
+        <div class="cvsu-official-header">
+          <img src="${escHtml(logoSrc)}" alt="CvSU Logo">
+          <div class="cvsu-official-header-text">
+            <div>Republic of the Philippines</div>
+            <div class="univ-name">CAVITE STATE UNIVERSITY</div>
+            <div class="campus-name">Imus Campus</div>
+            <div>Cavite Civic Center, Palico IV, Imus, Cavite</div>
+            <div>(046) 471-6770; www.cvsu.edu.ph</div>
+            <div class="office-name">CAMPUS LIBRARY</div>
+          </div>
+        </div>
+        <div class="cvsu-official-title-block">
+          <h4>${escHtml(sheet.reportTitle)}</h4>
+          ${sheet.reportSubtitle ? `<div class="sub-title">${escHtml(sheet.reportSubtitle)}</div>` : ''}
+        </div>
+        ${sheet.periodLabel ? `<div class="cvsu-official-period">${escHtml(sheet.periodLabel)} <span>${escHtml(sheet.periodValue || '')}</span></div>` : ''}
+      `;
+    }
+
+    function buildCvsuOfficialSheetHtml(sheet) {
+      const headerHtml = buildCvsuHeaderHtml(sheet);
+      const sigHtml = buildCvsuSignatoriesHtml();
+      let bodyHtml = '';
+
+      if (sheet.layout === 'course') {
+        const courses = sheet.courses || [];
+        const patrons = sheet.patrons || [];
+        const firstCol = sheet.firstColLabel || 'DATE';
+        const patronLabels = {
+          FACULTY: 'FACULTY',
+          STAFF: 'STAFF',
+          VISITORS: 'VISITORS',
+          'GRAD.SCHOOL': 'Grad.<br>School'
+        };
+        bodyHtml = `
+          <table class="cvsu-grid-table">
+            <thead>
+              <tr class="hdr-yellow">
+                <th rowspan="2">${escHtml(firstCol)}</th>
+                <th colspan="${courses.length}">COURSE</th>
+                ${patrons.map(p => `<th rowspan="2">${patronLabels[p] || escHtml(p)}</th>`).join('')}
+                <th rowspan="2">TOTAL</th>
+              </tr>
+              <tr class="hdr-cyan">
+                ${courses.map(c => `<th>${escHtml(c)}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${(sheet.dateRows || []).map(row => `
+                <tr>
+                  <td class="date-cell">${escHtml(row.label)}</td>
+                  ${courses.map(c => `<td>${row.counts[c] ? Number(row.counts[c]) : ''}</td>`).join('')}
+                  ${patrons.map(p => `<td>${row.counts[p] ? Number(row.counts[p]) : ''}</td>`).join('')}
+                  <td class="val-red">${Number(row.total || 0)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="row-subtotal">
+                <td rowspan="2" style="text-align:center;">Sub-Total</td>
+                ${courses.map(c => `<td>${Number(sheet.subTotals?.[c] || 0)}</td>`).join('')}
+                ${patrons.map(p => `<td rowspan="2">${Number(sheet.subTotals?.[p] || 0)}</td>`).join('')}
+                <td rowspan="2" style="background:#fef08a;font-size:12px;">${Number(sheet.grandTotal || 0)}</td>
+              </tr>
+              <tr class="row-subtotal">
+                <td colspan="${courses.length}" style="text-align:center;">${Number(sheet.courseSubTotal || 0)}</td>
+              </tr>
+            </tfoot>
+          </table>
+          <div class="cvsu-grand-total-note">GRAND TOTAL</div>
+        `;
+      } else if (sheet.layout === 'lcc') {
+        const lccs = sheet.lccClasses || [];
+        const totalDataCols = (lccs.length * 3) + 1 + 4;
+        bodyHtml = `
+          <table class="cvsu-grid-table" style="font-size:9.5px;">
+            <thead>
+              <tr class="hdr-yellow">
+                <th rowspan="3">DATE</th>
+                <th colspan="${totalDataCols}">LIBRARY OF CONGRESS CLASSIFICATION (LCC)</th>
+              </tr>
+              <tr class="hdr-cyan">
+                ${lccs.map(lcc => `<th colspan="3">${escHtml(lcc)}</th>`).join('')}
+                <th>FICTION</th>
+                <th rowspan="2" style="background:#fef08a;">Sub-Total<br>Reference</th>
+                <th rowspan="2" style="background:#fef08a;">Sub-Total<br>Circulation</th>
+                <th rowspan="2" style="background:#fef08a;">Sub-Total<br>Filipiniana</th>
+                <th rowspan="2" style="background:#fef08a;">TOTAL</th>
+              </tr>
+              <tr class="hdr-sub">
+                ${lccs.map(() => '<th>R</th><th>C</th><th>F</th>').join('')}
+                <th>Fic.</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(sheet.dateRows || []).map(row => `
+                <tr>
+                  <td class="date-cell">${escHtml(row.label)}</td>
+                  ${lccs.map(lcc => {
+                    const cell = row.cells?.[lcc] || { R: 0, C: 0, F: 0 };
+                    return `<td>${cell.R || ''}</td><td>${cell.C || ''}</td><td>${cell.F || ''}</td>`;
+                  }).join('')}
+                  <td>${row.cells?.['Fic.'] || ''}</td>
+                  <td class="val-red">${Number(row.cells?.subR || 0)}</td>
+                  <td class="val-red">${Number(row.cells?.subC || 0)}</td>
+                  <td class="val-red">${Number(row.cells?.subF || 0)}</td>
+                  <td class="val-red">${Number(row.cells?.total || 0)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="row-subtotal">
+                <td>Sub-Total:</td>
+                ${lccs.map(lcc => {
+                  const st = sheet.colSubTotals?.[lcc] || { R: 0, C: 0, F: 0 };
+                  return `<td>${st.R}</td><td>${st.C}</td><td>${st.F}</td>`;
+                }).join('')}
+                <td rowspan="2" style="background:#fed7aa;">${Number(sheet.ficTotal || 0)}</td>
+                <td rowspan="2">${Number(sheet.subRefTotal || 0)}</td>
+                <td rowspan="2">${Number(sheet.subCircTotal || 0)}</td>
+                <td rowspan="2">${Number(sheet.subFilTotal || 0)}</td>
+                <td rowspan="2" style="background:#fef08a;font-size:11.5px;">${Number(sheet.grandTotal || 0)}</td>
+              </tr>
+              <tr class="row-total">
+                <td>TOTAL:</td>
+                ${lccs.map(lcc => `<td colspan="3">${Number(sheet.classTotals?.[lcc] || 0)}</td>`).join('')}
+              </tr>
+            </tfoot>
+          </table>
+          <div class="cvsu-grand-total-note">GRAND TOTAL</div>
+        `;
+      } else if (sheet.layout === 'time') {
+        const slots = sheet.timeSlots || {};
+        const slotKeys = Object.keys(slots);
+        bodyHtml = `
+          <table class="cvsu-grid-table">
+            <thead>
+              <tr class="hdr-yellow">
+                <th>DATE</th>
+                ${slotKeys.map(hk => `<th>${escHtml(slots[hk])}</th>`).join('')}
+                <th>TOTAL</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(sheet.dateRows || []).map((row, idx) => `
+                <tr class="${idx % 2 === 1 ? 'stripe-row' : ''}">
+                  <td class="date-cell">${escHtml(row.label)}</td>
+                  ${slotKeys.map(hk => `<td>${row.counts?.[hk] ? Number(row.counts[hk]) : ''}</td>`).join('')}
+                  <td class="val-red">${Number(row.total || 0)}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="row-subtotal">
+                <td style="background:#fef08a;color:#0f172a;">TOTAL:</td>
+                ${slotKeys.map(hk => `<td>${Number(sheet.slotTotals?.[hk] || 0)}</td>`).join('')}
+                <td style="background:#fef08a;font-size:12px;">${Number(sheet.grandTotal || 0)}</td>
+              </tr>
+            </tfoot>
+          </table>
+          <div class="cvsu-grand-total-note">GRAND TOTAL</div>
+        `;
+      } else if (sheet.layout === 'summary') {
+        const lccs = sheet.lccClasses || [];
+        const slots = sheet.timeSlots || {};
+        const slotKeys = Object.keys(slots);
+        const courseLabels = sheet.courseLabels || [];
+        const topKpiHtml = sheet.summaryStyle === 'full_lcc' ? `
+          <div class="cvsu-summary-top-kpis">
+            <div class="cvsu-summary-top-row"><span>${escHtml(sheet.kpiTotalLabel || 'TOTAL BOOKS BORROWED')}:</span><span class="kpi-num">${Number(sheet.totalCount || 0)}</span></div>
+            <div class="cvsu-summary-top-row"><span>REFERENCE:</span><span class="kpi-num">${Number(sheet.refTotal || 0)}</span></div>
+            <div class="cvsu-summary-top-row"><span>CIRCULATION:</span><span class="kpi-num">${Number(sheet.circTotal || 0)}</span></div>
+            <div class="cvsu-summary-top-row"><span>FILIPINIANA:</span><span class="kpi-num">${Number(sheet.filTotal || 0)}</span></div>
+            <div class="cvsu-summary-top-row"><span>FICTION:</span><span class="kpi-num">${Number(sheet.ficTotal || 0)}</span></div>
+          </div>
+        ` : '';
+
+        const lccTableHtml = sheet.summaryStyle === 'full_lcc' ? `
+          <div class="cvsu-panel-box">
+            <table class="cvsu-grid-table">
+              <thead>
+                <tr class="hdr-yellow">
+                  <th>LCC<br>Classification</th>
+                  <th>REFERENCE</th>
+                  <th>CIRCULATION</th>
+                  <th>FILIPINIANA</th>
+                  <th>FICTION</th>
+                  <th>TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${lccs.map((lcc, idx) => {
+                  const r = sheet.lccRows?.[lcc] || { R: 0, C: 0, F: 0, TOTAL: 0 };
+                  return `
+                    <tr>
+                      <td style="font-weight:700;">${escHtml(lcc)}</td>
+                      <td>${Number(r.R)}</td>
+                      <td>${Number(r.C)}</td>
+                      <td>${Number(r.F)}</td>
+                      ${idx === 0 ? `<td rowspan="${lccs.length}">${Number(sheet.ficTotal || 0)}</td>` : ''}
+                      <td class="val-red">${Number(r.TOTAL)}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="row-subtotal">
+                  <td>TOTAL:</td>
+                  <td>${Number(sheet.refTotal || 0)}</td>
+                  <td>${Number(sheet.circTotal || 0)}</td>
+                  <td>${Number(sheet.filTotal || 0)}</td>
+                  <td>${Number(sheet.ficTotal || 0)}</td>
+                  <td style="background:#fef08a;">${Number(sheet.totalCount || 0)}</td>
+                </tr>
+              </tfoot>
+            </table>
+            <div class="cvsu-grand-total-note">Grand Total</div>
+          </div>
+        ` : '';
+
+        const timeTableHtml = (sheet.summaryStyle === 'full_lcc' || sheet.summaryStyle === 'course_time') ? `
+          <div class="cvsu-panel-box" style="max-width:240px;">
+            <table class="cvsu-grid-table">
+              <thead>
+                <tr class="hdr-yellow">
+                  <th>TIME</th>
+                  <th>TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${slotKeys.map(hk => `
+                  <tr>
+                    <td style="font-weight:700;">${escHtml(slots[hk])}</td>
+                    <td class="val-red">${Number(sheet.timeTotals?.[hk] || 0)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="row-subtotal">
+                  <td>TOTAL:</td>
+                  <td>${Number(sheet.timeGrand || 0)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        ` : '';
+
+        const courseTableHtml = `
+          <div class="cvsu-panel-box" style="max-width:250px;">
+            <table class="cvsu-grid-table">
+              <thead>
+                <tr class="hdr-yellow">
+                  <th>COURSE</th>
+                  <th>TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${courseLabels.map(cp => `
+                  <tr>
+                    <td style="font-weight:700;">${escHtml(cp)}</td>
+                    <td class="val-red">${Number(sheet.courseTotals?.[cp] || 0)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="row-subtotal">
+                  <td>TOTAL:</td>
+                  <td>${Number(sheet.courseGrand || 0)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        `;
+
+        bodyHtml = `
+          ${topKpiHtml}
+          <div class="cvsu-summary-panels">
+            ${lccTableHtml}
+            ${sheet.summaryStyle === 'course_time' ? `${courseTableHtml}${timeTableHtml}` : `${timeTableHtml}${courseTableHtml}`}
+          </div>
+        `;
+      }
+
+      return `<div class="cvsu-official-sheet">${headerHtml}${bodyHtml}${sigHtml}</div>`;
+    }
+
+    function renderActiveReportPreview() {
+      if (!lastReport) return;
+      if (lastReport.sheet) {
+        if (cvsuPreviewWrap) {
+          cvsuPreviewWrap.innerHTML = buildCvsuOfficialSheetHtml(lastReport.sheet);
+          cvsuPreviewWrap.classList.remove('hidden-field');
+        }
+        if (genericTableWrap) genericTableWrap.classList.add('hidden-field');
+      } else {
+        if (cvsuPreviewWrap) cvsuPreviewWrap.classList.add('hidden-field');
+        if (genericTableWrap) genericTableWrap.classList.remove('hidden-field');
+        thead.innerHTML = '<tr>' + lastReport.columns.map(c => `<th>${escHtml(c)}</th>`).join('') + '</tr>';
+        if (lastReport.rows.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="${lastReport.columns.length}" style="text-align:center;color:#94a3b8;padding:18px;">No records found for this report filter.</td></tr>`;
+        } else {
+          tbody.innerHTML = lastReport.rows.map(r => '<tr>' + r.map(cell => `<td>${escHtml(cell)}</td>`).join('') + '</tr>').join('');
+        }
+      }
+    }
+
+    [prepNameEl, prepTitleEl, certNameEl, certTitleEl].forEach(inp => {
+      inp?.addEventListener('input', () => {
+        if (lastReport && lastReport.sheet) renderActiveReportPreview();
+      });
+    });
 
     function escapeCsvCell(v) {
       const s = String(v ?? '');
@@ -2339,8 +2824,10 @@
       }
       const params = new URLSearchParams({
         type: typeEl.value,
+        breakdown: breakdownEl ? breakdownEl.value : 'summary',
         date: dateEl.value || todayIso,
         month: monthEl.value || todayIso.slice(0, 7),
+        year: (yearEl && yearEl.value) ? yearEl.value : String(now.getFullYear()),
         from: (fromEl && fromEl.value) ? fromEl.value : monthStartIso,
         to: (toEl && toEl.value) ? toEl.value : todayIso
       });
@@ -2354,33 +2841,83 @@
         return null;
       }
       lastReport = json;
-      metaBanner.textContent = `${json.title} — ${json.subtitle} (${json.rows.length} record${json.rows.length === 1 ? '' : 's'})`;
-      thead.innerHTML = '<tr>' + json.columns.map(c => `<th>${escHtml(c)}</th>`).join('') + '</tr>';
-      if (json.rows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${json.columns.length}" style="text-align:center;color:#94a3b8;padding:18px;">No records found for this report filter.</td></tr>`;
-      } else {
-        tbody.innerHTML = json.rows.map(r => '<tr>' + r.map(cell => `<td>${escHtml(cell)}</td>`).join('') + '</tr>').join('');
-      }
+      const recLabel = json.sheet
+        ? `${json.title} — ${json.subtitle}`
+        : `${json.title} — ${json.subtitle} (${json.rows.length} record${json.rows.length === 1 ? '' : 's'})`;
+      metaBanner.textContent = recLabel;
+      renderActiveReportPreview();
       return json;
     }
 
     document.getElementById('generateReportBtn').addEventListener('click', generateReport);
+    breakdownEl?.addEventListener('change', () => {
+      if (typeEl.value.startsWith('cvsu_')) generateReport();
+    });
 
     document.getElementById('exportReportCsvBtn').addEventListener('click', async function() {
-      const rep = lastReport || await generateReport();
+      const rep = await generateReport();
       if (!rep) return;
-      downloadCsv(`${typeEl.value}_${todayIso}.csv`, rep.columns, rep.rows);
+      const suffix = rep.sheet ? `${breakdownEl?.value || 'sheet'}_${monthEl.value || yearEl?.value || todayIso}` : todayIso;
+      downloadCsv(`${typeEl.value}_${suffix}.csv`, rep.columns, rep.rows);
       showToast('Report exported to Excel-compatible CSV.', 'success');
     });
 
     document.getElementById('printReportBtn').addEventListener('click', async function() {
-      const rep = lastReport || await generateReport();
+      const rep = await generateReport();
       if (!rep) return;
-      const win = window.open('', '_blank', 'width=960,height=700');
+      const isCvsu = Boolean(rep.sheet);
+      const isLandscape = isCvsu && rep.sheet.layout !== 'summary';
+      const win = window.open('', '_blank', isLandscape ? 'width=1200,height=780' : 'width=960,height=760');
       if (!win) {
         showToast('Allow popups to print or save PDF.', 'error');
         return;
       }
+
+      if (isCvsu) {
+        const sheetHtml = buildCvsuOfficialSheetHtml(rep.sheet);
+        win.document.write(`<!DOCTYPE html><html><head><title>${escHtml(rep.title)}</title>
+          <style>
+            @page { size: ${isLandscape ? 'landscape' : 'portrait'}; margin: 10mm; }
+            * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            body { margin: 0; padding: 14px; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #fff; }
+            .cvsu-official-header { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 10px; text-align: center; }
+            .cvsu-official-header img { width: 52px; height: 52px; object-fit: contain; }
+            .cvsu-official-header-text { line-height: 1.25; font-size: 11px; }
+            .univ-name { font-weight: 800; font-size: 13px; }
+            .campus-name { font-weight: 700; font-size: 11.5px; }
+            .office-name { font-weight: 800; font-size: 11.5px; margin-top: 2px; }
+            .cvsu-official-title-block { text-align: center; margin-bottom: 8px; }
+            .cvsu-official-title-block h4 { margin: 0; font-size: 12.5px; font-weight: 800; }
+            .cvsu-official-title-block .sub-title { font-size: 11px; font-weight: 700; margin-top: 2px; }
+            .cvsu-official-period { font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+            .cvsu-official-period span { color: #b91c1c; border-bottom: 1px solid #0f172a; padding: 0 8px 1px 4px; }
+            .cvsu-grid-table { width: 100%; border-collapse: collapse; font-size: ${rep.sheet.layout === 'lcc' ? '8px' : '9.5px'}; margin-bottom: 6px; }
+            .cvsu-grid-table th, .cvsu-grid-table td { border: 1px solid #334155; padding: ${rep.sheet.layout === 'lcc' ? '2px 2px' : '3px 4px'}; text-align: center; }
+            .cvsu-grid-table td.date-cell { text-align: left; font-weight: 600; white-space: nowrap; }
+            .cvsu-grid-table thead tr.hdr-yellow th { background: #ffff00; font-weight: 800; }
+            .cvsu-grid-table thead tr.hdr-cyan th { background: #67e8f9; font-weight: 700; }
+            .cvsu-grid-table thead tr.hdr-sub th { background: #fef9c3; font-weight: 700; }
+            .cvsu-grid-table tbody tr.stripe-row td { background: #e2e8f0; }
+            .cvsu-grid-table tfoot tr.row-subtotal td { background: #fed7aa; font-weight: 700; color: #b91c1c; }
+            .cvsu-grid-table tfoot tr.row-total td { background: #ffff00; font-weight: 800; color: #b91c1c; }
+            .val-red { color: #b91c1c; font-weight: 700; }
+            .cvsu-grand-total-note { text-align: right; font-size: 10px; font-weight: 800; margin: 2px 0 10px; }
+            .cvsu-summary-top-kpis { margin: 0 auto 12px; max-width: 310px; font-size: 11px; }
+            .cvsu-summary-top-row { display: flex; justify-content: space-between; border-bottom: 1px solid #475569; padding: 3px 0; font-weight: 700; }
+            .kpi-num { color: #b91c1c; min-width: 50px; text-align: center; }
+            .cvsu-summary-panels { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
+            .cvsu-official-signatories { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 20px; font-size: 11px; }
+            .cvsu-sign-label { margin-bottom: 22px; }
+            .cvsu-sign-name { font-weight: 800; text-transform: uppercase; }
+            .cvsu-sign-title { font-size: 10.5px; color: #334155; }
+          </style>
+        </head><body>${sheetHtml}</body></html>`);
+        win.document.close();
+        win.focus();
+        setTimeout(() => win.print(), 250);
+        return;
+      }
+
       const tableHtml = `
         <table border="1" cellspacing="0" cellpadding="6" style="width:100%;border-collapse:collapse;font-size:12px;">
           <thead><tr style="background:#f1f5f9;">${rep.columns.map(c => `<th align="left">${escHtml(c)}</th>`).join('')}</tr></thead>
@@ -2400,15 +2937,15 @@
 
     document.getElementById('exportBooksCsvBtn').addEventListener('click', function() {
       const books = getBooksList();
-      const cols = ['book_code', 'accession_number', 'classification_number', 'isbn', 'title', 'author', 'publisher', 'publication_year', 'category', 'call_number', 'total_copies', 'available_copies', 'room_use'];
-      const rows = books.map(b => [b.id, b.accessionNumber, b.classificationNumber, b.isbn, b.title, b.author, b.publisher, b.publicationYear, b.category, b.location, b.totalCopies, b.availableCopies, b.isRoomUseOnly ? 'YES' : 'NO']);
+      const cols = ['book_code', 'accession_number', 'classification_number', 'isbn', 'title', 'author', 'publisher', 'publication_year', 'category', 'collection_type', 'call_number', 'total_copies', 'available_copies', 'room_use'];
+      const rows = books.map(b => [b.id, b.accessionNumber, b.classificationNumber, b.isbn, b.title, b.author, b.publisher, b.publicationYear, b.category, b.collectionType || 'circulation', b.location, b.totalCopies, b.availableCopies, b.isRoomUseOnly ? 'YES' : 'NO']);
       downloadCsv(`cvsu_books_export_${todayIso}.csv`, cols, rows);
       showToast('Exported books catalog CSV.', 'success');
     });
 
     document.getElementById('downloadBookTplBtn').addEventListener('click', function() {
-      const cols = ['book_code', 'accession_number', 'classification_number', 'isbn', 'title', 'author', 'publisher', 'publication_year', 'category', 'call_number', 'total_copies', 'room_use'];
-      const sample = [['BK-SAMPLE-01', 'ACC-2026-00999', '005.1', '978-0132350884', 'Clean Architecture', 'Robert C. Martin', 'Pearson', '2017', 'CS & IT', 'QA 76.76 .M37', '3', 'NO']];
+      const cols = ['book_code', 'accession_number', 'classification_number', 'isbn', 'title', 'author', 'publisher', 'publication_year', 'category', 'collection_type', 'call_number', 'total_copies', 'room_use'];
+      const sample = [['BK-SAMPLE-01', 'ACC-2026-00999', '005.1', '978-0132350884', 'Clean Architecture', 'Robert C. Martin', 'Pearson', '2017', 'CS & IT', 'circulation', 'QA 76.76 .M37', '3', 'NO']];
       downloadCsv('cvsu_books_import_template.csv', cols, sample);
     });
 
@@ -2440,15 +2977,15 @@
 
     document.getElementById('exportStudentsCsvBtn').addEventListener('click', async function() {
       await loadStudents();
-      const cols = ['student_number', 'full_name', 'email', 'mobile_number', 'course', 'year_level', 'campus', 'account_status'];
-      const rows = cachedStudents.map(s => [s.student_number, s.full_name, s.email, s.mobile_number, s.course, s.year_level, s.campus, s.account_status]);
+      const cols = ['student_number', 'full_name', 'email', 'mobile_number', 'course', 'patron_type', 'year_level', 'campus', 'account_status'];
+      const rows = cachedStudents.map(s => [s.student_number, s.full_name, s.email, s.mobile_number, s.course, s.patron_type || 'student', s.year_level, s.campus, s.account_status]);
       downloadCsv(`cvsu_students_export_${todayIso}.csv`, cols, rows);
       showToast('Exported students records CSV.', 'success');
     });
 
     document.getElementById('downloadStudentTplBtn').addEventListener('click', function() {
-      const cols = ['student_number', 'full_name', 'email', 'mobile_number', 'course', 'year_level', 'campus', 'account_status'];
-      const sample = [['202610099', 'Maria Clara Santos', 'maria.santos@cvsu.edu.ph', '09171239999', 'BS Information Technology', '1st Year', 'Imus Campus', 'active']];
+      const cols = ['student_number', 'full_name', 'email', 'mobile_number', 'course', 'patron_type', 'year_level', 'campus', 'account_status'];
+      const sample = [['202610099', 'Maria Clara Santos', 'maria.santos@cvsu.edu.ph', '09171239999', 'BS Information Technology', 'student', '1st Year', 'Imus Campus', 'active']];
       downloadCsv('cvsu_students_import_template.csv', cols, sample);
     });
 
@@ -2992,6 +3529,238 @@
     });
 
     loadNotificationsAdmin();
+  }
+
+  function initDeskServiceLogs() {
+    const form = document.getElementById('deskServiceLogForm');
+    if (!form) return;
+
+    const monthEl = document.getElementById('deskLogsMonthInput');
+    const filterTypeEl = document.getElementById('deskLogsTypeFilter');
+    const serviceTypeEl = document.getElementById('deskServiceType');
+    const borrowerIdEl = document.getElementById('deskBorrowerIdNo');
+    const borrowerNameEl = document.getElementById('deskBorrowerName');
+    const patronEl = document.getElementById('deskPatronType');
+    const courseEl = document.getElementById('deskCourseCode');
+    const loggedAtEl = document.getElementById('deskLoggedAt');
+    const materialGroup = document.getElementById('deskMaterialFieldsGroup');
+    const bookSelEl = document.getElementById('deskBookSelect');
+    const lccEl = document.getElementById('deskLccClass');
+    const colEl = document.getElementById('deskCollectionType');
+    const qtyEl = document.getElementById('deskQuantity');
+    const notesEl = document.getElementById('deskNotes');
+    const tbody = document.getElementById('deskServiceLogsTbody');
+
+    const localNowIso = () => {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    if (monthEl) monthEl.value = localNowIso().slice(0, 7);
+    if (loggedAtEl) loggedAtEl.value = localNowIso();
+
+    const serviceLabels = {
+      inside_reading_books: 'Inside Reading (Books)',
+      inside_reading_special: 'Inside Reading (Special Coll.)',
+      e_library: 'E-Library Usage',
+      periodical_usage: 'Periodical Usage',
+      library_referral: 'Library Referral',
+      school_id_validation: 'Validation of School ID',
+      library_login: 'Library Log-In',
+      library_card_application: 'Library Card Application'
+    };
+
+    function mapCourseTextToCode(courseText, patronType) {
+      if (patronType === 'faculty') return 'FACULTY';
+      if (patronType === 'staff') return 'STAFF';
+      if (patronType === 'visitor') return 'VISITORS';
+      if (patronType === 'grad_school') return 'GRAD.SCHOOL';
+      const s = String(courseText || '').toUpperCase();
+      if (s.includes('JOURNAL')) return 'BAJOURN';
+      if (s.includes('EARLY CHILDHOOD') || s === 'BECE') return 'BECE';
+      if (s.includes('ELEMENTARY') || s === 'BEE' || s === 'BEED') return 'BEE';
+      if (s.includes('ENTREPREN') || s === 'BENT') return 'BENT';
+      if (s.includes('BUSINESS ADMIN') || s === 'BSBA') return 'BSBA';
+      if (s.includes('BUSINESS MGMT') || s.includes('BUSINESS MANAGEMENT') || s === 'BSBM') return 'BSBM';
+      if (s.includes('COMPUTER SCIENCE') || s === 'BSCS') return 'BSCS';
+      if (s.includes('SECONDARY') || s === 'BSE' || s === 'BSED') return 'BSE';
+      if (s.includes('HOSPITALITY') || s === 'BSHM') return 'BSHM';
+      if (s.includes('INFORMATION TECH') || s === 'BSIT') return 'BSIT';
+      if (s.includes('OFFICE ADMIN') || s === 'BSOA') return 'BSOA';
+      if (s.includes('PSYCHOLOGY') || s === 'BSPSYC') return 'BSPSYC';
+      if (s.includes('TEACHER CERT') || s === 'TCP') return 'TCP';
+      if (s.includes('GRAD')) return 'GRAD.SCHOOL';
+      return 'BSIT';
+    }
+
+    function populateCatalogBooksForDesk() {
+      if (!bookSelEl) return;
+      const books = getBooksList().filter(b => b.status !== 'archived');
+      const cur = bookSelEl.value;
+      bookSelEl.innerHTML = '<option value="">-- Specify LCC & Collection Manually --</option>' +
+        books.map(b => `<option value="${escHtml(b.id)}">${escHtml(b.id)} — ${escHtml(b.title)} (${escHtml(b.location || 'No Call #')})</option>`).join('');
+      if (cur) bookSelEl.value = cur;
+    }
+
+    function toggleMaterialFields() {
+      if (!materialGroup || !serviceTypeEl) return;
+      const show = ['inside_reading_books', 'inside_reading_special'].includes(serviceTypeEl.value);
+      materialGroup.style.display = show ? 'grid' : 'none';
+    }
+    serviceTypeEl?.addEventListener('change', toggleMaterialFields);
+    toggleMaterialFields();
+
+    patronEl?.addEventListener('change', function() {
+      if (!courseEl) return;
+      if (this.value === 'faculty') courseEl.value = 'FACULTY';
+      else if (this.value === 'staff') courseEl.value = 'STAFF';
+      else if (this.value === 'visitor') courseEl.value = 'VISITORS';
+      else if (this.value === 'grad_school') courseEl.value = 'GRAD.SCHOOL';
+      else if (['FACULTY', 'STAFF', 'VISITORS', 'GRAD.SCHOOL'].includes(courseEl.value)) courseEl.value = 'BSIT';
+    });
+
+    borrowerIdEl?.addEventListener('change', function() {
+      const clean = this.value.replace(/[\s-]/g, '').toLowerCase();
+      if (!clean || !Array.isArray(cachedStudents)) return;
+      const stu = cachedStudents.find(s => String(s.student_number || '').replace(/[\s-]/g, '').toLowerCase() === clean);
+      if (stu) {
+        if (borrowerNameEl) borrowerNameEl.value = stu.full_name || '';
+        const pt = stu.patron_type || 'student';
+        if (patronEl) patronEl.value = pt;
+        if (courseEl) courseEl.value = mapCourseTextToCode(stu.course, pt);
+      }
+    });
+
+    bookSelEl?.addEventListener('change', function() {
+      const b = getBooksList().find(x => x.id === this.value);
+      if (!b) return;
+      const callUp = String(b.location || '').toUpperCase().replace(/^(FIL|REF|CIRC|FIC)\s+/i, '');
+      const ch = callUp.charAt(0);
+      if (lccEl) {
+        if (['U', 'V', 'W', 'X', 'Y', 'Z', 'I', 'O'].includes(ch)) lccEl.value = 'U,V,Z';
+        else if (/^[A-HJ-T]$/.test(ch)) lccEl.value = ch;
+        else lccEl.value = 'Q';
+      }
+      if (colEl) {
+        if (b.collectionType === 'reference') colEl.value = 'R';
+        else if (b.collectionType === 'filipiniana' || String(b.location || '').toUpperCase().startsWith('FIL')) colEl.value = 'F';
+        else if (b.collectionType === 'fiction') colEl.value = 'Fic.';
+        else colEl.value = b.isRoomUseOnly ? 'R' : 'C';
+      }
+    });
+
+    async function loadDeskServiceLogs() {
+      const engine = window.CvsuCirculationEngine;
+      if (!engine || !engine.API_BASE) return;
+      populateCatalogBooksForDesk();
+      const params = {
+        month: (monthEl && monthEl.value) ? monthEl.value : localNowIso().slice(0, 7)
+      };
+      if (filterTypeEl && filterTypeEl.value) {
+        params.service_type = filterTypeEl.value;
+      }
+      const res = await engine.listServiceLogsRemote(params);
+      if (!res.ok) {
+        if (tbody) tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${escHtml(res.message || 'Could not load service logs.')}</td></tr>`;
+        return;
+      }
+
+      const c = res.counts || {};
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = Number(v || 0); };
+      setTxt('deskCountInsideBooks', c.inside_reading_books);
+      setTxt('deskCountInsideSpecial', c.inside_reading_special);
+      setTxt('deskCountELibrary', c.e_library);
+      setTxt('deskCountPeriodicals', c.periodical_usage);
+      setTxt('deskCountReferrals', c.library_referral);
+      setTxt('deskCountIdValid', c.school_id_validation);
+      setTxt('deskCountLogins', c.library_login);
+
+      if (!tbody) return;
+      if (!res.data || res.data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty-cell">No service logs recorded for the selected month/filter.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = res.data.map(row => {
+        const svc = serviceLabels[row.service_type] || row.service_type;
+        const patronLabel = row.borrower_name
+          ? `${escHtml(row.borrower_name)}${row.borrower_id_no ? ' (' + escHtml(row.borrower_id_no) + ')' : ''}`
+          : (row.borrower_id_no ? escHtml(row.borrower_id_no) : escHtml(row.patron_type || 'student'));
+        const matInfo = [
+          row.book_title || row.book_code || '',
+          row.lcc_class ? `LCC: ${row.lcc_class}` : '',
+          row.collection_type ? `Sec: ${row.collection_type}` : ''
+        ].filter(Boolean).join(' · ') || '—';
+        return `
+          <tr>
+            <td style="font-size:12px;">${escHtml(row.logged_at)}</td>
+            <td><strong>${escHtml(svc)}</strong></td>
+            <td><div>${patronLabel}</div><div style="font-size:11px;color:#0f766e;font-weight:700;">${escHtml(row.course_code)}</div></td>
+            <td style="font-size:12px;">${escHtml(matInfo)}</td>
+            <td style="font-size:12px;color:#475569;">${escHtml(row.notes || '—')}</td>
+            <td style="font-size:12px;">${escHtml(row.staff_name || 'Library Staff')}</td>
+            <td><button type="button" class="btn-tbl-sm btn-del-desk-log" data-id="${Number(row.id)}" style="color:#dc2626;border-color:#fecaca;">Delete</button></td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('.btn-del-desk-log').forEach(btn => {
+        btn.addEventListener('click', async function() {
+          const ok = await askConfirmation('Remove Log Entry', 'Remove this library service log entry?', 'Remove');
+          if (!ok) return;
+          const delRes = await engine.deleteServiceLogRemote(Number(this.getAttribute('data-id')));
+          showToast(delRes.message, delRes.ok ? 'success' : 'error');
+          if (delRes.ok) loadDeskServiceLogs();
+        });
+      });
+    }
+
+    form.addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const engine = window.CvsuCirculationEngine;
+      if (!engine || !engine.API_BASE) return;
+      const btn = document.getElementById('submitDeskServiceBtn');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await engine.logServiceRemote({
+          serviceType: serviceTypeEl.value,
+          borrowerIdNo: borrowerIdEl?.value.trim() || '',
+          borrowerName: borrowerNameEl?.value.trim() || '',
+          patronType: patronEl?.value || 'student',
+          courseCode: courseEl?.value || 'BSIT',
+          bookCode: bookSelEl?.value || '',
+          lccClass: lccEl?.value || '',
+          collectionType: colEl?.value || '',
+          loggedAt: loggedAtEl?.value || '',
+          quantity: Number(qtyEl?.value || 1),
+          notes: notesEl?.value.trim() || ''
+        });
+        showToast(res.message, res.ok ? 'success' : 'error');
+        if (res.ok) {
+          if (borrowerIdEl) borrowerIdEl.value = '';
+          if (borrowerNameEl) borrowerNameEl.value = '';
+          if (notesEl) notesEl.value = '';
+          if (qtyEl) qtyEl.value = '1';
+          if (loggedAtEl) loggedAtEl.value = localNowIso();
+          await loadDeskServiceLogs();
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    document.getElementById('resetDeskServiceBtn')?.addEventListener('click', () => {
+      form.reset();
+      if (loggedAtEl) loggedAtEl.value = localNowIso();
+      if (qtyEl) qtyEl.value = '1';
+      toggleMaterialFields();
+    });
+
+    monthEl?.addEventListener('change', loadDeskServiceLogs);
+    filterTypeEl?.addEventListener('change', loadDeskServiceLogs);
+    document.getElementById('refreshDeskLogsBtn')?.addEventListener('click', loadDeskServiceLogs);
+    document.querySelectorAll('.admin-nav-btn[data-admin-view="desk-logs"]').forEach(btn => {
+      btn.addEventListener('click', loadDeskServiceLogs);
+    });
   }
   render();
 })();

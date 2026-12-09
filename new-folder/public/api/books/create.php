@@ -7,9 +7,11 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -30,6 +32,8 @@ $pubYearRaw    = trim((string) ($input['publicationYear'] ?? $input['publication
 $pubYear       = preg_match('/^\d{4}$/', $pubYearRaw) ? (int) $pubYearRaw : null;
 $copies        = max(1, (int) ($input['totalCopies'] ?? $input['total_copies'] ?? 1));
 $isRoomUseOnly = !empty($input['isRoomUseOnly']) ? 1 : 0;
+$rawColType    = $input['collectionType'] ?? $input['collection_type'] ?? ($isRoomUseOnly ? 'reference' : 'circulation');
+$collectionType = CvsuFormatHelper::normalizeCollectionType($rawColType);
 
 if (empty($title) || empty($author)) {
     http_response_code(400);
@@ -93,9 +97,9 @@ try {
 
     $stmt = $pdo->prepare("
         INSERT INTO books
-            (book_code, accession_number, call_number, shelf_location, classification_number, isbn, title, author, category, publisher, publication_year, marc_tags, total_copies, available_copies, is_room_use_only, status)
+            (book_code, accession_number, call_number, shelf_location, classification_number, isbn, title, author, category, collection_type, publisher, publication_year, marc_tags, total_copies, available_copies, is_room_use_only, status)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')
+            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')
     ");
     $stmt->execute([
         $bookCode,
@@ -107,6 +111,7 @@ try {
         $title,
         $author,
         $category,
+        $collectionType,
         $publisher !== '' ? $publisher : null,
         $pubYear,
         $marcJson,
@@ -151,6 +156,7 @@ try {
             'title'            => $title,
             'author'           => $author,
             'category'         => $category,
+            'collection_type'  => $collectionType,
             'publisher'        => $publisher !== '' ? $publisher : null,
             'publication_year' => $pubYear,
             'total_copies'     => $copies,

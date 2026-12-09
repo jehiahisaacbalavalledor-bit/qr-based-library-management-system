@@ -9,10 +9,12 @@ require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
 SchemaMigrator::ensureQrLoginTokens($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -27,6 +29,7 @@ $fullName      = trim($input['fullName'] ?? $input['full_name'] ?? '');
 $email         = trim($input['email'] ?? '');
 $mobileNumber  = trim($input['mobileNumber'] ?? $input['mobile_number'] ?? '');
 $course        = trim($input['course'] ?? 'BS Information Technology');
+$patronType    = CvsuFormatHelper::normalizePatronType($input['patronType'] ?? $input['patron_type'] ?? (stripos($course, 'grad') !== false ? 'grad_school' : 'student'));
 $yearLevel     = trim($input['yearLevel'] ?? $input['year_level'] ?? '1st Year');
 $campus        = trim($input['campus'] ?? 'Imus Campus');
 $dateOfBirth   = trim($input['dateOfBirth'] ?? $input['date_of_birth'] ?? '2004-01-01');
@@ -72,9 +75,9 @@ try {
 
     $stmt = $pdo->prepare("
         INSERT INTO students
-            (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status, qr_login_token)
+            (student_number, full_name, email, mobile_number, course, patron_type, year_level, campus, date_of_birth, password_hash, account_status, qr_login_token)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
+            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
     ");
     $stmt->execute([
         $studentNumber,
@@ -82,6 +85,7 @@ try {
         $email,
         $mobileNumber,
         $course,
+        $patronType,
         $yearLevel,
         $campus,
         $dateOfBirth,
@@ -109,6 +113,7 @@ try {
             'email'          => $email,
             'mobile_number'  => $mobileNumber,
             'course'         => $course,
+            'patron_type'    => $patronType,
             'year_level'     => $yearLevel,
             'campus'         => $campus,
             'qr_login_token' => $qrLoginToken,

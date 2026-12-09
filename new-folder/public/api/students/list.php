@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
 SchemaMigrator::ensureQrLoginTokens($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 try {
     $stmt = $pdo->query("
@@ -21,6 +22,7 @@ try {
             s.email,
             s.mobile_number,
             s.course,
+            s.patron_type,
             s.year_level,
             s.campus,
             s.account_status,

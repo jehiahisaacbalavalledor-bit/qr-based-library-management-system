@@ -10,6 +10,7 @@ require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 require_once __DIR__ . '/../../../backend/helpers/QrTokenHelper.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -27,6 +28,7 @@ if (!is_array($input)) {
 $studentNumber = trim($input['studentNumber'] ?? '');
 $fullName = trim($input['fullName'] ?? '');
 $course = trim($input['course'] ?? 'BS Information Technology');
+$patronType = CvsuFormatHelper::normalizePatronType($input['patronType'] ?? $input['patron_type'] ?? (stripos($course, 'grad') !== false ? 'grad_school' : 'student'));
 $yearLevel = trim($input['yearLevel'] ?? '1st Year');
 $email = trim($input['email'] ?? '');
 $mobile = trim($input['mobile'] ?? '');
@@ -85,6 +87,7 @@ if ($password !== $confirmPassword) {
 
 try {
     SchemaMigrator::ensureQrLoginTokens($pdo);
+    SchemaMigrator::ensureClientFormatsSchema($pdo);
     // Check if student number or email is already registered
     $cleanStudentNo = preg_replace('/[\s-]/', '', $studentNumber);
     $checkStmt = $pdo->prepare("SELECT id FROM students WHERE REPLACE(REPLACE(student_number, '-', ''), ' ', '') = ? OR LOWER(email) = ?");
@@ -99,10 +102,10 @@ try {
     $qrLoginToken = QrTokenHelper::generateToken();
 
     $insertStmt = $pdo->prepare("
-        INSERT INTO students (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status, qr_login_token)
-        VALUES (?, ?, ?, ?, ?, ?, 'Imus Campus', ?, ?, 'active', ?)
+        INSERT INTO students (student_number, full_name, email, mobile_number, course, patron_type, year_level, campus, date_of_birth, password_hash, account_status, qr_login_token)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'Imus Campus', ?, ?, 'active', ?)
     ");
-    $insertStmt->execute([$studentNumber, $fullName, $email, $mobile, $course, $yearLevel, $dob, $passwordHash, $qrLoginToken]);
+    $insertStmt->execute([$studentNumber, $fullName, $email, $mobile, $course, $patronType, $yearLevel, $dob, $passwordHash, $qrLoginToken]);
 
     $newId = $pdo->lastInsertId();
 

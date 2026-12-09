@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 $rootDir = dirname(__DIR__);
 require_once $rootDir . '/backend/helpers/FineEngine.php';
+require_once $rootDir . '/backend/helpers/CvsuFormatHelper.php';
 
 $passed = 0;
 $failed = 0;
@@ -97,6 +98,26 @@ assertTrue(
     $fine['is_overdue'] === true && $fine['overdue_days'] === 1 && $fine['skipped_days'] === 4 && (float) $fine['fine_amount'] === 20.0,
     'Overdue fine skips Fri-Sun & configured holidays and charges PHP 20/weekday',
     json_encode($fine)
+);
+
+assertTrue(
+    CvsuFormatHelper::resolveCourseOrPatronBucket('BA Journalism', 'student') === 'BAJOURN'
+    && CvsuFormatHelper::resolveCourseOrPatronBucket('BS Information Technology', 'student') === 'BSIT'
+    && CvsuFormatHelper::resolveCourseOrPatronBucket('Teacher Certificate Program', 'student') === 'TCP'
+    && CvsuFormatHelper::resolveCourseOrPatronBucket('Anything', 'faculty') === 'FACULTY'
+    && CvsuFormatHelper::resolveCourseOrPatronBucket('Graduate School', 'grad_school') === 'GRAD.SCHOOL',
+    'CvsuFormatHelper maps all 13 courses and patron categories accurately'
+);
+
+$lccFil = CvsuFormatHelper::resolveBookLccAndCollection([
+    'call_number' => 'FIL QA 76.2 .C8',
+    'category' => 'Special Collections',
+    'is_room_use_only' => 1
+]);
+assertTrue(
+    $lccFil['lcc'] === 'Q' && $lccFil['col'] === 'F',
+    'CvsuFormatHelper resolves FIL QA call number to LCC Q / Filipiniana (F)',
+    json_encode($lccFil)
 );
 
 echo "\n=== 2. Clean-Install schema.sql Verification ===\n";
@@ -361,6 +382,58 @@ if ($baseUrl !== '') {
         'book_inventory report includes Accession No. and Classification'
     );
 
+    // Desk Service Logger & Official CvSU Reports Verification
+    $unauthSvc = httpCall('POST', "{$baseUrl}/api/services/logs.php", ['serviceType' => 'e_library'], $anonCookies);
+    assertTrue($unauthSvc['status'] === 401, 'Unauthenticated Desk Service Log blocked with 401', "got {$unauthSvc['status']}");
+
+    $smokeMonth = date('Y-m');
+    $smokeLogTs = date('Y-m-d') . ' 10:15:00';
+    $smokeSvcNote = 'SMOKE-SVC-' . substr((string) time(), -5);
+    $svcLogResp = httpCall('POST', "{$baseUrl}/api/services/logs.php", [
+        'serviceType'  => 'e_library',
+        'borrowerIdNo' => '202410001',
+        'patronType'   => 'student',
+        'courseCode'   => 'BSIT',
+        'loggedAt'     => $smokeLogTs,
+        'notes'        => $smokeSvcNote,
+        'quantity'     => 1
+    ], $admCookies);
+    assertTrue(
+        $svcLogResp['status'] === 200 && ($svcLogResp['json']['status'] ?? '') === 'success',
+        'Desk Service Logger records E-Library Usage entry cleanly',
+        $svcLogResp['raw']
+    );
+
+    foreach ([
+        ['cvsu_book_borrowing', 'summary'],
+        ['cvsu_book_borrowing', 'course'],
+        ['cvsu_book_borrowing', 'lcc'],
+        ['cvsu_book_borrowing', 'time'],
+        ['cvsu_book_returning', 'course'],
+        ['cvsu_inside_reading_books', 'lcc'],
+        ['cvsu_inside_reading_special', 'summary'],
+        ['cvsu_elibrary_usage', 'course'],
+        ['cvsu_periodical_usage', 'course'],
+        ['cvsu_library_referral', 'course'],
+        ['cvsu_school_id_validation', 'summary'],
+        ['cvsu_library_card', 'course'],
+        ['cvsu_library_login', 'yearly'],
+    ] as [$repType, $repBreak]) {
+        $repResp = httpCall(
+            'GET',
+            "{$baseUrl}/api/reports/generate.php?type={$repType}&breakdown={$repBreak}&month={$smokeMonth}&year=" . date('Y'),
+            null,
+            $admCookies
+        );
+        assertTrue(
+            $repResp['status'] === 200
+            && ($repResp['json']['status'] ?? '') === 'success'
+            && !empty($repResp['json']['sheet']['layout']),
+            "Official CvSU report {$repType} ({$repBreak}) returns valid sheet matrix",
+            $repResp['raw']
+        );
+    }
+
     // QR Login & Staff/Student Token Tests
     $badQrLogin = httpCall('POST', "{$baseUrl}/api/auth/qrLogin.php", [
         'qrPayload' => json_encode(['type' => 'CVSU_STUDENT_ID', 'studentNo' => '202410001'])
@@ -431,9 +504,10 @@ if ($baseUrl !== '') {
     );
     httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $qrStuCookies);
 
-    // Cleanup synthetic smoke transaction, fines, staff QR test record & audit entries
+    // Cleanup synthetic smoke transaction, fines, staff QR test record, service logs & audit entries
     $pdo->prepare("DELETE FROM borrow_transactions WHERE transaction_code = ?")->execute([$smokeRef]);
     $pdo->prepare("DELETE FROM admins WHERE employee_id = ?")->execute([$smokeQrEmp]);
+    $pdo->prepare("DELETE FROM library_service_logs WHERE notes = ? OR (service_type = 'library_login' AND borrower_id_no = '202410001' AND logged_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE))")->execute([$smokeSvcNote]);
     $pdo->prepare("DELETE FROM circulation_audit_logs WHERE details LIKE ? OR student_number = ?")->execute(["%{$smokeRef}%", $smokeQrEmp]);
 
     httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $admCookies);

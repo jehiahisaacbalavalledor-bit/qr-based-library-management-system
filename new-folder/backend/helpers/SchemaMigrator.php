@@ -9,6 +9,7 @@ class SchemaMigrator
     private static bool $phase3Checked = false;
     private static bool $phase5Checked = false;
     private static bool $qrTokensChecked = false;
+    private static bool $clientFormatsChecked = false;
 
     public static function ensureBaseSchema(PDO $pdo): void
     {
@@ -52,6 +53,7 @@ class SchemaMigrator
             self::ensurePhase3($pdo);
             self::ensurePhase5($pdo);
             self::ensureQrLoginTokens($pdo);
+            self::ensureClientFormatsSchema($pdo);
         } catch (Throwable $e) {
             // Non-fatal fallback if schema bootstrap fails or runs concurrently
         }
@@ -160,6 +162,73 @@ class SchemaMigrator
             }
         } catch (Throwable $e) {
             // Non-fatal if DB user lacks ALTER privileges; schema.sql / migrate_phase3.sql covers manual migration.
+        }
+    }
+
+    public static function ensureClientFormatsSchema(PDO $pdo): void
+    {
+        if (self::$clientFormatsChecked) {
+            return;
+        }
+        self::$clientFormatsChecked = true;
+
+        try {
+            $stuCols = [];
+            foreach ($pdo->query("SHOW COLUMNS FROM students")->fetchAll() as $col) {
+                $stuCols[$col['Field']] = true;
+            }
+            if (!isset($stuCols['patron_type'])) {
+                $pdo->exec("ALTER TABLE students ADD COLUMN patron_type ENUM('student', 'faculty', 'staff', 'visitor', 'grad_school') NOT NULL DEFAULT 'student' AFTER course");
+            }
+
+            $bookCols = [];
+            foreach ($pdo->query("SHOW COLUMNS FROM books")->fetchAll() as $col) {
+                $bookCols[$col['Field']] = true;
+            }
+            if (!isset($bookCols['collection_type'])) {
+                $pdo->exec("ALTER TABLE books ADD COLUMN collection_type ENUM('circulation', 'reference', 'filipiniana', 'fiction', 'special_collection', 'periodical') NOT NULL DEFAULT 'circulation' AFTER category");
+            }
+
+            $txnCols = [];
+            foreach ($pdo->query("SHOW COLUMNS FROM borrow_transactions")->fetchAll() as $col) {
+                $txnCols[$col['Field']] = true;
+            }
+            if (!isset($txnCols['returned_at'])) {
+                $pdo->exec("ALTER TABLE borrow_transactions ADD COLUMN returned_at DATETIME DEFAULT NULL AFTER actual_return_date");
+            }
+
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `library_service_logs` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `service_type` ENUM(
+                    'inside_reading_books',
+                    'inside_reading_special',
+                    'e_library',
+                    'periodical_usage',
+                    'library_referral',
+                    'school_id_validation',
+                    'library_card_application',
+                    'library_login'
+                  ) NOT NULL,
+                  `student_id` INT DEFAULT NULL,
+                  `borrower_id_no` VARCHAR(40) DEFAULT NULL,
+                  `borrower_name` VARCHAR(140) DEFAULT NULL,
+                  `patron_type` ENUM('student', 'faculty', 'staff', 'visitor', 'grad_school') NOT NULL DEFAULT 'student',
+                  `course_code` VARCHAR(32) NOT NULL DEFAULT 'BSIT',
+                  `book_id` INT DEFAULT NULL,
+                  `book_code` VARCHAR(50) DEFAULT NULL,
+                  `lcc_class` VARCHAR(16) DEFAULT NULL,
+                  `collection_type` VARCHAR(32) DEFAULT NULL,
+                  `logged_by` INT DEFAULT NULL,
+                  `notes` VARCHAR(255) DEFAULT NULL,
+                  `logged_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                  INDEX `idx_lsl_type_date` (`service_type`, `logged_at`),
+                  INDEX `idx_lsl_course` (`course_code`),
+                  INDEX `idx_lsl_patron` (`patron_type`)
+                ) ENGINE=InnoDB
+            ");
+        } catch (Throwable $e) {
+            // Non-fatal fallback
         }
     }
 }

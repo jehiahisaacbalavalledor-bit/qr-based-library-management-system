@@ -8,6 +8,7 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -161,6 +162,19 @@ try {
         $_SESSION['full_name'] = $student['full_name'];
 
         recordQrLoginAudit($pdo, 'STUDENT_QR_LOGIN', $student['student_number'], $student['full_name'], 'Signed in via Student QR Pass');
+
+        // Record student QR login event for Library Log-In Monthly Report
+        try {
+            SchemaMigrator::ensureClientFormatsSchema($pdo);
+            $pType = CvsuFormatHelper::normalizePatronType($student['patron_type'] ?? 'student');
+            $cBucket = CvsuFormatHelper::resolveCourseOrPatronBucket($student['course'] ?? '', $pType) ?: 'BSIT';
+            $pdo->prepare("
+                INSERT INTO library_service_logs (service_type, student_id, borrower_id_no, borrower_name, patron_type, course_code, notes)
+                VALUES ('library_login', ?, ?, ?, ?, ?, 'QR Pass Sign-In')
+            ")->execute([(int) $student['id'], $student['student_number'], $student['full_name'], $pType, $cBucket]);
+        } catch (Throwable $logEx) {
+            // Non-blocking
+        }
 
         echo json_encode([
             'status' => 'success',

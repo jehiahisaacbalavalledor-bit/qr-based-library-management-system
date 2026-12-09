@@ -9,8 +9,10 @@ require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/FineEngine.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/NotificationHelper.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -77,6 +79,7 @@ try {
     $stmtUpdateTx = $pdo->prepare("
         UPDATE borrow_transactions
         SET actual_return_date = ?,
+            returned_at = NOW(),
             return_status = ?,
             book_condition = ?,
             return_librarian_id = ?

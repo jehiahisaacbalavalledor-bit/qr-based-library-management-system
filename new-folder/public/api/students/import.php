@@ -6,8 +6,11 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -34,13 +37,13 @@ try {
     $stmtCheck = $pdo->prepare("SELECT id FROM students WHERE student_number = ? OR email = ? LIMIT 1");
     $stmtInsert = $pdo->prepare("
         INSERT INTO students
-            (student_number, full_name, email, mobile_number, course, year_level, campus, date_of_birth, password_hash, account_status)
+            (student_number, full_name, email, mobile_number, course, patron_type, year_level, campus, date_of_birth, password_hash, account_status)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
     $stmtUpdate = $pdo->prepare("
         UPDATE students
-        SET full_name = ?, email = ?, mobile_number = ?, course = ?, year_level = ?, campus = ?, account_status = ?
+        SET full_name = ?, email = ?, mobile_number = ?, course = ?, patron_type = ?, year_level = ?, campus = ?, account_status = ?
         WHERE id = ?
     ");
 
@@ -58,6 +61,7 @@ try {
 
         $mobile = trim($row['mobile_number'] ?? $row['mobileNumber'] ?? '09170000000') ?: '09170000000';
         $course = trim($row['course'] ?? 'BS Information Technology') ?: 'BS Information Technology';
+        $patronType = CvsuFormatHelper::normalizePatronType($row['patron_type'] ?? $row['patronType'] ?? (stripos($course, 'grad') !== false ? 'grad_school' : 'student'));
         $year   = trim($row['year_level'] ?? $row['yearLevel'] ?? '1st Year');
         if (!in_array($year, ['1st Year', '2nd Year', '3rd Year', '4th Year'], true)) {
             $year = '1st Year';
@@ -76,10 +80,10 @@ try {
         $existing = $stmtCheck->fetch();
 
         if ($existing) {
-            $stmtUpdate->execute([$fullName, $email, $mobile, $course, $year, $campus, $status, $existing['id']]);
+            $stmtUpdate->execute([$fullName, $email, $mobile, $course, $patronType, $year, $campus, $status, $existing['id']]);
             $updated++;
         } else {
-            $stmtInsert->execute([$studentNo, $fullName, $email, $mobile, $course, $year, $campus, $dob, $defaultHash, $status]);
+            $stmtInsert->execute([$studentNo, $fullName, $email, $mobile, $course, $patronType, $year, $campus, $dob, $defaultHash, $status]);
             $inserted++;
         }
     }

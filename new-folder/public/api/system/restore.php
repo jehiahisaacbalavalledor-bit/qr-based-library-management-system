@@ -27,6 +27,7 @@ $allowedTables = [
     'fines',
     'library_holidays',
     'book_reservations',
+    'library_service_logs',
     'activity_logs',
     'circulation_audit_logs'
 ];

@@ -6,8 +6,12 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
+require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 AuthGuard::requireAdmin();
+SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -34,13 +38,13 @@ try {
     $stmtCheck = $pdo->prepare("SELECT id, total_copies, available_copies FROM books WHERE book_code = ? LIMIT 1");
     $stmtInsert = $pdo->prepare("
         INSERT INTO books
-            (book_code, accession_number, call_number, classification_number, isbn, title, author, category, publisher, publication_year, total_copies, available_copies, is_room_use_only, status)
+            (book_code, accession_number, call_number, classification_number, isbn, title, author, category, collection_type, publisher, publication_year, total_copies, available_copies, is_room_use_only, status)
         VALUES
-            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')
+            (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'available')
     ");
     $stmtUpdate = $pdo->prepare("
         UPDATE books
-        SET title = ?, author = ?, category = ?, isbn = ?, call_number = ?, publisher = ?, publication_year = ?, total_copies = ?, available_copies = ?, is_room_use_only = ?
+        SET title = ?, author = ?, category = ?, collection_type = ?, isbn = ?, call_number = ?, publisher = ?, publication_year = ?, total_copies = ?, available_copies = ?, is_room_use_only = ?
         WHERE id = ?
     ");
 
@@ -55,6 +59,7 @@ try {
         }
 
         $category  = trim($row['category'] ?? 'General Collection') ?: 'General Collection';
+        $colType   = CvsuFormatHelper::normalizeCollectionType($row['collection_type'] ?? $row['collection'] ?? 'circulation');
         $callNo    = trim($row['call_number'] ?? $row['callNo'] ?? 'QA 76 .CVSU') ?: 'QA 76 .CVSU';
         $classNo   = trim($row['classification_number'] ?? $row['classification'] ?? '005.1') ?: '005.1';
         $isbn      = trim($row['isbn'] ?? '') ?: ('978-' . random_int(1000000000, 9999999999));
@@ -71,7 +76,7 @@ try {
             $borrowed = max(0, (int) $existing['total_copies'] - (int) $existing['available_copies']);
             $newAvail = max(0, $copies - $borrowed);
             $stmtUpdate->execute([
-                $title, $author, $category, $isbn, $callNo,
+                $title, $author, $category, $colType, $isbn, $callNo,
                 $publisher !== '' ? $publisher : null, $pubYear,
                 $copies, $newAvail, $roomUse, $existing['id']
             ]);
@@ -80,7 +85,7 @@ try {
             $accNo = trim($row['accession_number'] ?? '') ?: ('ACC-' . date('Y') . '-' . random_int(10000, 99999));
             $stmtInsert->execute([
                 $bookCode, $accNo, $callNo, $classNo, $isbn,
-                $title, $author, $category,
+                $title, $author, $category, $colType,
                 $publisher !== '' ? $publisher : null, $pubYear,
                 $copies, $copies, $roomUse
             ]);

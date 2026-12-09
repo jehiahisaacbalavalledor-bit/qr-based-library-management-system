@@ -7,9 +7,11 @@ header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/../../../backend/config/db.php';
 require_once __DIR__ . '/../../../backend/helpers/AuthGuard.php';
 require_once __DIR__ . '/../../../backend/helpers/SchemaMigrator.php';
+require_once __DIR__ . '/../../../backend/helpers/CvsuFormatHelper.php';
 
 AuthGuard::requireAdmin();
 SchemaMigrator::ensurePhase3($pdo);
+SchemaMigrator::ensureClientFormatsSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
@@ -48,6 +50,7 @@ try {
 
     $mobile        = trim($input['mobileNumber'] ?? $input['mobile_number'] ?? $existing['mobile_number']);
     $course        = trim($input['course'] ?? $existing['course']);
+    $patronType    = CvsuFormatHelper::normalizePatronType($input['patronType'] ?? $input['patron_type'] ?? ($existing['patron_type'] ?? 'student'));
     $yearLevel     = trim($input['yearLevel'] ?? $input['year_level'] ?? $existing['year_level']);
     $campus        = trim($input['campus'] ?? $existing['campus']);
     $accountStatus = trim($input['accountStatus'] ?? $input['account_status'] ?? $existing['account_status']);
@@ -67,6 +70,7 @@ try {
             email = ?,
             mobile_number = ?,
             course = ?,
+            patron_type = ?,
             year_level = ?,
             campus = ?,
             account_status = ?,
@@ -78,6 +82,7 @@ try {
         $email,
         $mobile,
         $course,
+        $patronType,
         $yearLevel,
         $campus,
         $accountStatus,
@@ -94,6 +99,7 @@ try {
             'email'          => $email,
             'mobile_number'  => $mobile,
             'course'         => $course,
+            'patron_type'    => $patronType,
             'year_level'     => $yearLevel,
             'campus'         => $campus,
             'account_status' => $accountStatus
