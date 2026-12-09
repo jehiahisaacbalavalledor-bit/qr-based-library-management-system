@@ -105,7 +105,11 @@
 
       ctx.fillStyle = '#475569';
       ctx.font = '13px Segoe UI, Arial, sans-serif';
-      ctx.fillText(opts.metaLine || '', cardW / 2, 514);
+      ctx.fillText(opts.metaLine || '', cardW / 2, 512);
+
+      ctx.fillStyle = '#0f766e';
+      ctx.font = 'bold 11px Segoe UI, Arial, sans-serif';
+      ctx.fillText(opts.validityNote || 'Permanent QR Pass • No Expiration', cardW / 2, 536);
 
       return out.toDataURL('image/png');
     } finally {

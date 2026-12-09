@@ -198,7 +198,7 @@ try {
     http_response_code(401);
     echo json_encode([
         'status' => 'error',
-        'message' => 'Invalid or expired QR Pass. Please download your current QR Pass or sign in with your ID and password.'
+        'message' => 'Unrecognized QR Pass. QR Passes have no expiration—verify you are scanning a pass issued on this portal or sign in with ID and password.'
     ]);
 } catch (Throwable $e) {
     http_response_code(500);

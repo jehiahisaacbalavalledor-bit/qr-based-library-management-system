@@ -504,6 +504,12 @@ if ($baseUrl !== '') {
     );
     httpCall('POST', "{$baseUrl}/api/auth/logout.php", [], $qrStuCookies);
 
+    $regenBlockSelf = httpCall('POST', "{$baseUrl}/api/auth/regenerateQr.php", [], $admCookies);
+    assertTrue($regenBlockSelf['status'] === 410, 'QR regeneration disabled (410) so QR passes never expire', "got {$regenBlockSelf['status']}");
+
+    $regenBlockStaff = httpCall('POST', "{$baseUrl}/api/staff/manage.php", ['action' => 'regenerate_qr', 'id' => 1], $admCookies);
+    assertTrue($regenBlockStaff['status'] === 410, 'Staff QR rotation disabled (410) so staff passes never expire', "got {$regenBlockStaff['status']}");
+
     // Cleanup synthetic smoke transaction, fines, staff QR test record, service logs & audit entries
     $pdo->prepare("DELETE FROM borrow_transactions WHERE transaction_code = ?")->execute([$smokeRef]);
     $pdo->prepare("DELETE FROM admins WHERE employee_id = ?")->execute([$smokeQrEmp]);

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin &amp; Librarian Console | Cavite State University - Imus Campus</title>
-  <link rel="stylesheet" href="css/admin-dashboard.css?v=8">
+  <link rel="stylesheet" href="css/admin-dashboard.css?v=9">
   <link rel="icon" type="image/svg+xml" href="../assets/images/logo.svg">
 </head>
 <body>
@@ -1941,6 +1941,7 @@
             <div class="qr-pass-id" id="accountQrModalId">-</div>
             <div class="qr-pass-name" id="accountQrModalName">-</div>
             <div class="qr-pass-meta" id="accountQrModalMeta">-</div>
+            <div class="qr-pass-perm-note">Permanent QR Pass &bull; No Expiration</div>
           </div>
           <div class="qr-pass-status-warn" id="accountQrStatusNote">
             Account status is inactive. Activate this account before scanning this QR Pass to sign in.
@@ -1948,7 +1949,6 @@
         </div>
       </div>
       <div class="modal-footer qr-pass-footer">
-        <button type="button" class="btn-tbl-sm" id="regenAccountQrBtn">Regenerate QR</button>
         <div class="qr-pass-footer-right">
           <button type="button" class="btn-tbl-sm btn-qr-accent" id="downloadAccountQrBtn">Download PNG</button>
           <button type="button" class="btn-green" id="printAccountQrBtn">Print Pass</button>
@@ -1959,9 +1959,9 @@
   </div>
 
   <script src="../assets/vendor/qrcode/qrcode.min.js"></script>
-  <script src="../assets/js/qr-pass-utils.js?v=1"></script>
+  <script src="../assets/js/qr-pass-utils.js?v=2"></script>
   <script src="../assets/js/route-guard.js"></script>
   <script src="../assets/js/circulation-engine.js?v=3"></script>
-  <script src="js/admin-dashboard.js?v=13"></script>
+  <script src="js/admin-dashboard.js?v=14"></script>
 </body>
 </html>

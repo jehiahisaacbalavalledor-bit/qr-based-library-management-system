@@ -14,7 +14,6 @@
     const nameEl = document.getElementById('accountQrModalName');
     const metaEl = document.getElementById('accountQrModalMeta');
     const warnEl = document.getElementById('accountQrStatusNote');
-    const regenBtn = document.getElementById('regenAccountQrBtn');
     const qrPassUtils = window.CvsuQrPassUtils;
     if (!modal || !boxEl || !record) return;
 
@@ -54,7 +53,6 @@
     if (nameEl) nameEl.textContent = fullName || '-';
     if (metaEl) metaEl.textContent = subMeta || '-';
     if (warnEl) warnEl.classList.toggle('visible', statusVal !== 'active');
-    if (regenBtn) regenBtn.style.display = isStaff ? 'inline-block' : 'none';
 
     if (qrPassUtils) {
       qrPassUtils.renderQrToBox(boxEl, payload, 180, activeQrModalContext.cardOpts.darkColor);
@@ -1541,50 +1539,6 @@
         activeQrModalContext.cardOpts
       );
       if (!ok) showToast('Allow popups to print QR Pass.', 'error');
-    });
-
-    document.getElementById('regenAccountQrBtn')?.addEventListener('click', async function() {
-      if (!activeQrModalContext || activeQrModalContext.kind !== 'staff') return;
-      const eng = window.CvsuCirculationEngine;
-      if (!eng || !eng.API_BASE) return;
-      const btn = this;
-      btn.disabled = true;
-      try {
-        let json;
-        if (activeQrModalContext.isSelf) {
-          const res = await fetch(`${eng.API_BASE}auth/regenerateQr.php`, {
-            method: 'POST',
-            credentials: 'same-origin'
-          });
-          json = await res.json();
-          if (res.ok && json.status === 'success') {
-            const token = json.data?.qrLoginToken || '';
-            const cur = getAdmin();
-            cur.qrLoginToken = token;
-            sessionStorage.setItem(SESSION_ADMIN_KEY, JSON.stringify(cur));
-            if (verifiedSession) verifiedSession.qrLoginToken = token;
-            activeQrModalContext.record.qrLoginToken = token;
-            openAccountQrPassModal('staff', activeQrModalContext.record, { isSelf: true });
-          }
-        } else {
-          const res = await fetch(`${eng.API_BASE}staff/manage.php`, {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'regenerate_qr', id: Number(activeQrModalContext.record.id) })
-          });
-          json = await res.json();
-          if (res.ok && json.status === 'success' && json.data) {
-            openAccountQrPassModal('staff', json.data);
-            await loadStaffAccounts();
-          }
-        }
-        showToast(json?.message || 'Staff QR updated.', json?.status === 'success' ? 'success' : 'error');
-      } catch (err) {
-        showToast('Network error while regenerating QR Pass.', 'error');
-      } finally {
-        btn.disabled = false;
-      }
     });
 
     document.getElementById('openMyStaffQrBtn')?.addEventListener('click', function() {

@@ -89,21 +89,10 @@ try {
     }
 
     if ($action === 'regenerate_qr') {
-        $newQrToken = QrTokenHelper::generateToken();
-        $pdo->prepare("UPDATE admins SET qr_login_token = ? WHERE id = ?")->execute([$newQrToken, $staffId]);
-        $pdo->prepare("INSERT INTO circulation_audit_logs (action_type, student_number, book_title, details) VALUES (?, ?, ?, ?)")
-            ->execute(['STAFF_QR_REGEN', $actorEmpId, $target['full_name'], "Regenerated Staff QR Pass for {$target['employee_id']}"]);
+        http_response_code(410);
         echo json_encode([
-            'status' => 'success',
-            'message' => "New Staff QR Pass generated for {$target['full_name']}.",
-            'data' => [
-                'id' => $staffId,
-                'employee_id' => $target['employee_id'],
-                'full_name' => $target['full_name'],
-                'role' => $target['role'],
-                'status' => $target['status'],
-                'qr_login_token' => $newQrToken
-            ]
+            'status' => 'error',
+            'message' => 'Staff QR Passes are permanent with no expiration and cannot be regenerated.'
         ]);
         exit;
     }

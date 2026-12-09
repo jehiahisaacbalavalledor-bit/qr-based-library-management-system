@@ -1719,6 +1719,14 @@ body.admin-sidebar-collapsed .admin-main-wrap {
   color: #475569;
 }
 
+.qr-pass-perm-note {
+  margin-top: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #0f766e;
+  letter-spacing: 0.2px;
+}
+
 .qr-pass-status-warn {
   margin-top: 10px;
   padding: 8px 10px;
@@ -1735,7 +1743,7 @@ body.admin-sidebar-collapsed .admin-main-wrap {
 }
 
 .qr-pass-footer {
-  justify-content: space-between;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
 }
