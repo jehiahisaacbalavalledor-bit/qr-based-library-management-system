@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sign In - Student Portal | Cavite State University - Imus Campus</title>
-  <link rel="stylesheet" href="user/css/login.css?v=5">
+  <link rel="stylesheet" href="user/css/login.css?v=6">
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
 </head>
 <body>
@@ -78,16 +78,12 @@
           <video id="loginQrVideo" autoplay muted playsinline></video>
           <div class="qr-viewfinder" aria-hidden="true"></div>
           <div class="qr-camera-placeholder" id="loginQrPlaceholder">
-            Scan your Student or Staff QR Pass with your camera or upload a QR Pass image.
+            Scan your Student or Staff QR Pass with your camera to sign in.
           </div>
         </div>
         <div class="qr-login-status" id="loginQrStatus">Ready for Student or Staff QR Pass.</div>
         <div class="qr-login-actions">
           <button type="button" class="btn-login btn-qr-cam" id="startLoginCamBtn">Scan with Camera</button>
-          <label for="loginQrFileInput" class="btn-qr-upload">
-            Upload QR Image
-            <input type="file" id="loginQrFileInput" accept="image/*" hidden>
-          </label>
         </div>
       </div>
     </main>
@@ -108,6 +104,6 @@
 
   <script src="assets/vendor/qrcode/jsQR.js"></script>
   <script src="assets/js/qr-decode-utils.js?v=1"></script>
-  <script src="assets/js/auth.js?v=6"></script>
+  <script src="assets/js/auth.js?v=7"></script>
 </body>
 </html>

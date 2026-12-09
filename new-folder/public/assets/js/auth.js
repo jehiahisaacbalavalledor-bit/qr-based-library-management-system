@@ -443,7 +443,7 @@
         }, 400);
       });
 
-      // QR Code Login Method (Supports both Student & Staff QR Passes via Camera or Upload)
+      // QR Code Login Method (Supports both Student & Staff QR Passes via Camera)
       const tabPasswordBtn = document.getElementById('tabPasswordLogin');
       const tabQrBtn = document.getElementById('tabQrLogin');
       const qrLoginSection = document.getElementById('qrLoginSection');
@@ -451,7 +451,6 @@
       const loginQrVideo = document.getElementById('loginQrVideo');
       const loginQrStatus = document.getElementById('loginQrStatus');
       const startLoginCamBtn = document.getElementById('startLoginCamBtn');
-      const loginQrFileInput = document.getElementById('loginQrFileInput');
 
       let loginCamStream = null;
       let loginScanRaf = null;
@@ -553,7 +552,7 @@
           return;
         }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          showToast('Camera is not supported on this browser. Upload a QR Pass image instead.', 'error');
+          showToast('Camera is not supported on this browser. Please sign in with ID & Password.', 'error');
           return;
         }
         try {
@@ -607,35 +606,12 @@
           loginScanRaf = requestAnimationFrame(scanFrame);
         } catch (err) {
           stopLoginCamera(true);
-          setLoginQrStatus('Camera permission denied or unavailable. Use Upload QR Image.');
-          showToast('Camera unavailable. You can upload your QR Pass PNG instead.', 'info');
+          setLoginQrStatus('Camera permission denied or unavailable.');
+          showToast('Camera unavailable. Allow camera access or sign in with ID & Password.', 'info');
         }
       }
 
       startLoginCamBtn?.addEventListener('click', startLoginCamera);
-
-      loginQrFileInput?.addEventListener('change', async function (e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        setLoginQrStatus('Reading QR image...');
-        try {
-          const decoded = window.CvsuQrDecode
-            ? await window.CvsuQrDecode.decodeUploadedQrFile(file)
-            : null;
-          if (decoded) {
-            await submitQrLoginPayload(decoded);
-          } else {
-            const msg = 'Could not detect a QR code in that image. Upload a clearer QR Pass PNG.';
-            setLoginQrStatus(msg);
-            showToast(msg, 'error');
-          }
-        } catch (err) {
-          setLoginQrStatus('Invalid image file selected.');
-          showToast(err.message || 'Invalid image file selected.', 'error');
-        } finally {
-          loginQrFileInput.value = '';
-        }
-      });
     }
 
     // ========================================================================

@@ -524,32 +524,11 @@ body {
 
 .qr-login-actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8px;
 }
 
 .btn-qr-cam {
   font-size: 13px;
   padding: 10px 8px;
-}
-
-.btn-qr-upload {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
-  color: #1e293b;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s;
-}
-
-.btn-qr-upload:hover {
-  border-color: #00875a;
-  background: #f0fdf4;
-  color: #065f46;
 }
